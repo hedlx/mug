@@ -84,6 +84,20 @@
           exec miniserve --index index.html --interfaces 127.0.0.1 "$@" ${site}
         '';
       };
+
+      live = pkgs.writeShellApplication {
+        name = "mug-live";
+        runtimeInputs = [
+          jdk
+          clojure
+          pkgs.nodejs
+          pkgs.pnpm
+        ];
+        text = ''
+          pnpm install --frozen-lockfile
+          exec pnpm dev
+        '';
+      };
     in
     {
       packages.${system} = {
@@ -91,10 +105,17 @@
         inherit site;
       };
 
-      apps.${system}.default = {
-        type = "app";
-        program = lib.getExe mug;
-        meta.description = "Serve the production build of mug";
+      apps.${system} = {
+        default = {
+          type = "app";
+          program = lib.getExe mug;
+          meta.description = "Serve the production build of mug";
+        };
+        live = {
+          type = "app";
+          program = lib.getExe live;
+          meta.description = "Run the dev server with live reload";
+        };
       };
 
       devShells.${system}.default = pkgs.mkShell {

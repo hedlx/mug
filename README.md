@@ -22,6 +22,7 @@ After that you can find production build in `prod`
 ```
 nix develop   # shell with all the tools
 nix run       # build and serve production version
+nix run .#live  # dev server with live reload on http://localhost:3449
 ```
 
 After changing `deps.edn`, update `deps-lock.json`:
