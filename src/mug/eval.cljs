@@ -13,4 +13,5 @@
   (str '(when-not (nil? (resolve 'gen))
           (swap! manual-context assoc :gen-fn gen))))
 
-(defonce concrete-eval (eval-core/build-eval header footer "js/bootstrap"))
+(defn build [boot path]
+  (eval-core/build-eval boot header footer path))

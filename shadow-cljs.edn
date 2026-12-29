@@ -6,6 +6,10 @@
         :asset-path "js"
         :modules {:app {:init-fn mug.core/init!}}
         :release {:compiler-options {:optimizations :simple :output-wrapper false}}}
+  :cli {:target :node-script
+        :output-to "out/cli/render.js"
+        :output-dir "out/cli/runtime"
+        :main mug.cli/main}
   :bootstrap {:target :bootstrap
               :output-dir "resources/public/js/bootstrap"
               :entries [mug.context mug.domain.stdlib mug.domain.stdlibm]

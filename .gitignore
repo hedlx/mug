@@ -6,6 +6,7 @@ target
 .clj-kondo/.cache
 .calva
 prod
+out
 .shadow-cljs
 .cpcache
 result

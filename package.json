@@ -7,6 +7,7 @@
   "scripts": {
     "monaco": "esbuild monaco=src/js/main.js editor.worker=monaco-editor/editor/editor.worker.js --bundle --minify --loader:.ttf=file",
     "dev": "pnpm monaco --outdir=resources/public/js && shadow-cljs watch app bootstrap",
+    "cli": "shadow-cljs --force-spawn compile cli && shadow-cljs --force-spawn release bootstrap --config-merge '{:output-dir \"out/cli/bootstrap\"}'",
     "prod": "pnpm monaco --outdir=prod/js && shadow-cljs release app --config-merge '{:output-dir \"prod/js\"}' && shadow-cljs release bootstrap --config-merge '{:output-dir \"prod/js/bootstrap\"}'"
   },
   "dependencies": {
@@ -14,7 +15,8 @@
     "fourier-transform": "^2.8.0",
     "monaco-editor": "^0.58.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "wavefile": "^11.0.0"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

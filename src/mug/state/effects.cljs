@@ -7,7 +7,10 @@
             [mug.eval :as eval]
             [mug.media-session :as sess]
             [mug.share :as share]
-            [mug.storage :as storage]))
+            [mug.storage :as storage]
+            [shadow.cljs.bootstrap.browser :as boot]))
+
+(defonce concrete-eval (eval/build {:init boot/init :load boot/load} "js/bootstrap"))
 
 (rf/reg-cofx ::saved #(assoc % :saved (storage/load)))
 (rf/reg-cofx ::link #(assoc % :link (share/open)))
@@ -17,9 +20,9 @@
 (rf/reg-fx
  ::evaluate
  (fn [{:keys [source on-success on-failure]}]
-   (eval/concrete-eval source
-                       #(rf/dispatch (conj on-success (or % (samples/gen-error manual-context))))
-                       #(rf/dispatch (conj on-failure %)))))
+   (concrete-eval source
+                  #(rf/dispatch (conj on-success (or % (samples/gen-error manual-context))))
+                  #(rf/dispatch (conj on-failure %)))))
 
 (rf/reg-fx
  ::play
