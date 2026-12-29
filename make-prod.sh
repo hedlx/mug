@@ -34,7 +34,7 @@ cat <<EOF > prod/index.html
         <link rel="icon" href="https://clojurescript.org/images/cljs-logo-icon-32.png">
         <title>μG</title>
     </head>
-    <body>
+    <body class="bg-near-black">
         <div id="app"/>
         <script src="js/${monaco}" type="text/javascript"></script>
         <script src="js/${app}" type="text/javascript"></script>
