@@ -1,6 +1,4 @@
 /resources/public/js/
-/resources/public/css/core.css
-figwheel_server.log
 
 node_modules
 target
@@ -8,4 +6,7 @@ target
 .clj-kondo/.cache
 .calva
 prod
-.rebel_readline_history
+.shadow-cljs
+.cpcache
+result
+figwheel_server.log

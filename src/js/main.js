@@ -1,4 +1,10 @@
-import * as monaco from 'monaco-editor/esm/vs/editor/editor.api';
+import * as monaco from "monaco-editor/editor/editor.api.js";
+import "monaco-editor/features/register.all.js";
+import "monaco-editor/languages/definitions/clojure/register.js";
+
+self.MonacoEnvironment = {
+  getWorkerUrl: () => "js/editor.worker.js",
+};
 
 const theme = {
   base: "vs",

@@ -4,7 +4,7 @@
    [mug.domain.synth :as synth]
    [mug.eval :as eval]
    [mug.context :as context]
-   [mug.media_session :as sess]))
+   [mug.media-session :as sess]))
 
 (defonce playing (r/atom false))
 

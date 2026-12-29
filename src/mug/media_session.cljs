@@ -1,4 +1,4 @@
-(ns mug.media_session)
+(ns mug.media-session)
 
 (defn- new-audio []
   (let [audio (js/Audio. "assets/silence.ogg")]

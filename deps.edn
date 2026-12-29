@@ -1,0 +1,6 @@
+{:paths ["src" "resources"]
+ :deps {org.clojure/clojure {:mvn/version "1.12.8"}
+        org.clojure/clojurescript {:mvn/version "1.12.145"}
+        thheller/shadow-cljs {:mvn/version "3.7.1"}
+        reagent/reagent {:mvn/version "2.0.1"}
+        binaryage/devtools {:mvn/version "1.0.7"}}}

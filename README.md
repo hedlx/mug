@@ -6,12 +6,25 @@ Wannabe music synthesizer.
 
 ## Develop
 ```
-yarn dev && lein figwheel
+pnpm install && pnpm dev
 ```
+
+Then open http://localhost:3449
 
 ## Build
 ```
-./make-prod.sh
+pnpm install && ./make-prod.sh
 ```
 
-After that you can find production build in `prod/public`
+After that you can find production build in `prod`
+
+## Nix
+```
+nix develop   # shell with all the tools
+nix run       # build and serve production version
+```
+
+After changing `deps.edn`, update `deps-lock.json`:
+```
+nix run github:jlesquembre/clj-nix#deps-lock
+```

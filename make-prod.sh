@@ -7,14 +7,18 @@ mkdir -p prod/js
 cp -r resources/public/worklet prod
 cp -r resources/public/assets prod
 
-yarn prod
-lein cljsbuild once prod
+pnpm prod
+rm prod/js/manifest.edn
 
-deps=`ls -1 prod/js | grep 'deps.*\.js' | head -n 1`
-app_sha=`sha256sum prod/js/app.js | cut -c -20`
-app="app.${app_sha}.js"
+hashed() {
+    sha=`sha256sum prod/js/$1.$2 | cut -c -20`
+    mv prod/js/$1.$2 prod/js/$1.${sha}.$2
+    echo $1.${sha}.$2
+}
 
-mv prod/js/app.js prod/js/${app}
+app=`hashed app js`
+monaco=`hashed monaco js`
+monaco_css=`hashed monaco css`
 
 cat <<EOF > prod/index.html
 <!DOCTYPE html>
@@ -26,12 +30,13 @@ cat <<EOF > prod/index.html
         <meta http-equiv="Pragma" content="no-cache" />
         <meta http-equiv="Expires" content="0" />
         <link rel="stylesheet" href="https://unpkg.com/tachyons@4.12.0/css/tachyons.min.css"/>
+        <link rel="stylesheet" href="js/${monaco_css}"/>
         <link rel="icon" href="https://clojurescript.org/images/cljs-logo-icon-32.png">
         <title>μG</title>
     </head>
     <body>
         <div id="app"/>
-        <script src="js/${deps}" type="text/javascript"></script>
+        <script src="js/${monaco}" type="text/javascript"></script>
         <script src="js/${app}" type="text/javascript"></script>
     </body>
 </html>
