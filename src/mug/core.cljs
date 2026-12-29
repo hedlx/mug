@@ -10,4 +10,5 @@
 (defn init! []
   (when-not goog.DEBUG
     (set! *print-fn* (fn [& _])))
+  (.addEventListener js/window "hashchange" #(.reload js/location))
   (mount-root))

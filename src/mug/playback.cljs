@@ -11,7 +11,7 @@
 (def rates [8000 11025 16000 22050 32000 44100 48000])
 
 (defonce playing (r/atom false))
-(defonce rate (r/atom (storage/get-rate)))
+(defonce rate (r/atom (or (some #{(storage/get-rate)} rates) 8000)))
 
 (defn- apply-rate []
   (swap! context/manual-context assoc :rate @rate)
