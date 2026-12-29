@@ -14,6 +14,6 @@
   (str '(when-not (nil? (resolve 'gen))
           (swap! manual-context assoc :gen-fn gen))))
 
-(def concrete-eval (eval-core/build-eval header footer "js/bootstrap"))
+(defonce concrete-eval (eval-core/build-eval header footer "js/bootstrap"))
 
 (concrete-eval (get-symph))

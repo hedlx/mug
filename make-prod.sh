@@ -11,14 +11,18 @@ pnpm prod
 rm prod/js/manifest.edn
 
 hashed() {
-    sha=`sha256sum prod/js/$1.$2 | cut -c -20`
-    mv prod/js/$1.$2 prod/js/$1.${sha}.$2
-    echo $1.${sha}.$2
+    sha=`sha256sum prod/$1/$2.$3 | cut -c -20`
+    mv prod/$1/$2.$3 prod/$1/$2.${sha}.$3
+    echo $2.${sha}.$3
 }
 
-app=`hashed app js`
-monaco=`hashed monaco js`
-monaco_css=`hashed monaco css`
+worklet=`hashed worklet buffered js`
+grep -q worklet/buffered.js prod/js/app.js
+sed -i "s|worklet/buffered.js|worklet/${worklet}|" prod/js/app.js
+
+app=`hashed js app js`
+monaco=`hashed js monaco js`
+monaco_css=`hashed js monaco css`
 
 cat <<EOF > prod/index.html
 <!DOCTYPE html>

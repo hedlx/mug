@@ -2,7 +2,7 @@
   (:require [mug.domain.stdlibm])
   (:require-macros [mug.domain.stdlibm :refer [defsig]]))
 
-(def rate (atom 8000))
+(defonce rate (atom 8000))
 (defn norm [t] (/ t @rate))
 
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}

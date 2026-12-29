@@ -20,10 +20,20 @@
        [:path {:d "M0 0 L12 6 L0 12 Z"}])]
     (if @pb/playing "stop" "play")]])
 
+(defn- sample-rate []
+  [:label {:class "db pa3 bb-ns b--dark-gray code f6"}
+   "sample rate"
+   [:select {:class "db w-100 mt2 pa2 code f5 ba br0 b--gray bg-near-black light-gray pointer"
+             :value @pb/rate
+             :on-change #(pb/set-rate (js/parseInt (.. % -target -value)))}
+    (for [rate pb/rates]
+      ^{:key rate} [:option {:value rate} (str rate " Hz")])]])
+
 (defn- sidebar []
   [:div {:class "w-100 w5-ns flex-none bb bb-0-ns br-ns b--dark-gray"}
    [logo]
-   [playback]])
+   [playback]
+   [sample-rate]])
 
 (defn root []
   [:div {:class "bg-near-black silver flex flex-column flex-row-ns vh-100 w-100"}
