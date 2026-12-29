@@ -8,5 +8,7 @@
            :rate rate
            :buffer-size buffer-size
            :offset 0
+           :position 0
+           :anchor nil
            :node nil
            :gain 1})))

@@ -5,10 +5,11 @@
             [mug.state.subs :as subs]
             [mug.ui.icons :as icons]))
 
+(def header-height "4.6875rem")
 (def button-class "w-100 pa3 flex items-center code f5 ba br0 ")
 
 (defn- logo []
-  [:div {:class "pa3 f2 b code near-white bb b--dark-gray"} "μG"])
+  [:div {:class "pa3 f2 b code near-white bb b--dark-gray flex-none" :style {:height header-height}} "μG"])
 
 (defn- playback []
   (let [playing? @(rf/subscribe [::subs/playing?])]

@@ -13,6 +13,10 @@ class BufferProcessor extends AudioWorkletProcessor {
     this.notified = false
 
     this.port.onmessage = (e) => {
+      if (e.data === 'CLEAR') {
+        this.buffer = []
+        return
+      }
       this.size = e.data.length
       this.buffer = this.buffer.concat(e.data)
       this.notified = false

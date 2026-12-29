@@ -73,6 +73,16 @@
     :fx [[::fx/stop]]}))
 
 (rf/reg-event-fx
+ ::grab
+ (fn [_ _]
+   {:fx [[::fx/grab]]}))
+
+(rf/reg-event-fx
+ ::release
+ (fn [_ [_ seconds]]
+   {:fx [[::fx/release seconds]]}))
+
+(rf/reg-event-fx
  ::share
  (fn [{{:keys [symphony rate] :as db} :db} _]
    {:db (assoc db :share :loading)

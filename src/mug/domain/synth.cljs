@@ -1,5 +1,6 @@
 (ns mug.domain.synth
-  (:require [goog.math :as math]))
+  (:require [mug.domain.render :refer [render]]
+            [mug.domain.samples :as samples]))
 
 (defn make-audio-ctx []
   (let [ctx (if js/window.AudioContext.
@@ -15,74 +16,101 @@
         (-> .-onmessage (set! (fn [e] (on-req e node)))))
     node))
 
-(defn- fnt [x] (with-meta (fn [] (int x)) {:fnt true}))
-(defn- gen-sample [gen-fn x]
-  (math/clamp
-   -1 1
-   (try
-     (gen-fn (fnt (max 0 x)))
-     (catch js/Error _ 0))))
-
-(def taps 8)
-(defn- weight [x cutoff]
-  (let [y (* Math/PI x cutoff)]
-    (* (if (zero? y) 1 (/ (Math/sin y) y))
-       (Math/pow (Math/cos (/ (* Math/PI x) (* 2 (inc taps)))) 2))))
-
-(defn- resample [samples position cutoff]
-  (let [index (Math/floor position)]
-    (loop [i (- index taps -1) acc 0 total 0]
-      (if (> i (+ index taps))
-        (/ acc total)
-        (let [w (weight (- i position) cutoff)]
-          (recur (inc i) (+ acc (* w (aget samples i))) (+ total w)))))))
-
-(defn- make-buffer-js [size gen-fn offset step]
-  (let [start (- (Math/floor (* offset step)) taps)
-        end (+ (Math/ceil (* (+ offset size) step)) taps 1)
-        samples (into-array (map #(gen-sample gen-fn %) (range start end)))
-        cutoff (min 1 (/ 1 step))]
-    (into-array
-     (map #(resample samples (- (* % step) start) cutoff)
-          (range offset (+ offset size))))))
-
 (defn- send-proc [proc data]
   (-> proc (.-port) (.postMessage data)))
 
-(defn- step [ctx]
-  (/ (:rate @ctx) (.-sampleRate (:ctx @ctx))))
-
-(defn make-on-req [ctx]
-  (fn [_ node]
-    (let [buffer-size (:buffer-size @ctx)
-          offset (:offset @ctx)
-          gen-fn (:gen-fn @ctx)
-          new-offset (+ buffer-size offset)]
-      (swap! ctx assoc :offset new-offset :topped-up false)
-      (send-proc node (make-buffer-js buffer-size gen-fn offset (step ctx))))))
+(defn- send-next [ctx]
+  (let [{:keys [node offset buffer-size] audio-ctx :ctx} @ctx
+        sample-rate (.-sampleRate audio-ctx)
+        end (+ offset buffer-size)]
+    (swap! ctx assoc :offset end :topped-up false)
+    (send-proc node (render ctx samples/read-all (/ offset sample-rate) (/ end sample-rate) buffer-size))))
 
 (defn top-up [ctx]
+  (when (and (:anchor @ctx) (not (:topped-up @ctx)))
+    (send-next ctx)
+    (swap! ctx assoc :topped-up true)))
+
+(defn- rendered-position [ctx]
+  (let [{:keys [position anchor] audio-ctx :ctx} @ctx]
+    (+ position (- (.-currentTime audio-ctx) anchor))))
+
+(defn position [ctx]
+  (let [{:keys [position anchor started-from] audio-ctx :ctx} @ctx]
+    (if anchor
+      (max started-from (- (rendered-position ctx) (or (.-outputLatency audio-ctx) 0)))
+      position)))
+
+(defn- run-from [ctx seconds]
+  (swap! ctx assoc :position seconds :anchor (.-currentTime (:ctx @ctx))))
+
+(def max-drift 0.1)
+(defn- sync-position [ctx]
+  (let [{:keys [offset buffer-size] audio-ctx :ctx} @ctx
+        actual (/ (- offset (/ buffer-size 2)) (.-sampleRate audio-ctx))]
+    (when (> (Math/abs (- actual (rendered-position ctx))) max-drift)
+      (run-from ctx actual))))
+
+(defn- stale-request? [ctx]
+  (let [{:keys [started buffer-size] audio-ctx :ctx} @ctx]
+    (< (- (.-currentTime audio-ctx) started)
+       (/ buffer-size 4 (.-sampleRate audio-ctx)))))
+
+(defn- on-req [ctx]
+  (when (and (:anchor @ctx) (not (stale-request? ctx)))
+    (sync-position ctx)
+    (send-next ctx)))
+
+(defn- init-audio [ctx]
+  (or (:ready @ctx)
+      (let [ready (.then (make-audio-ctx)
+                         #(swap! ctx assoc
+                                 :ctx %
+                                 :node (make-buffer-proc % (fn [] (on-req ctx)))
+                                 :buffer-size (quot (.-sampleRate %) 4)))]
+        (swap! ctx assoc :ready ready)
+        ready)))
+
+(defn- clear [ctx]
   (when-let [node (:node @ctx)]
-    (when-not (:topped-up @ctx)
-      ((make-on-req ctx) nil node)
-      (swap! ctx assoc :topped-up true))))
+    (send-proc node "CLEAR")))
 
-(defn- actual-play [ctx init-offset]
-  (let [audio-ctx (:ctx @ctx)
-        buffer-size (:buffer-size @ctx)
-        gen-fn (:gen-fn @ctx)
-        buffer (make-buffer-js buffer-size gen-fn init-offset (step ctx))
-        node (make-buffer-proc audio-ctx (make-on-req ctx))]
-    (send-proc node buffer)
-    (swap! ctx assoc :offset (+ init-offset buffer-size))
-    (swap! ctx assoc :node node)))
+(defn- start [ctx]
+  (let [{:keys [position] audio-ctx :ctx} @ctx]
+    (clear ctx)
+    (swap! ctx assoc :offset (Math/round (* position (.-sampleRate audio-ctx))))
+    (send-next ctx)
+    (run-from ctx position)
+    (swap! ctx assoc :started (:anchor @ctx) :started-from position)))
 
-(defn play [ctx offset]
-  (if-let [audio-ctx (:ctx @ctx)]
-    (do (-> (:node @ctx) (.-parameters) (.get "stopped") (.setValueAtTime false (.-currentTime audio-ctx))) (js/Promise.resolve audio-ctx))
-    (.then (make-audio-ctx) #(do (swap! ctx assoc :ctx % :buffer-size (quot (.-sampleRate %) 4)) (actual-play ctx offset)))))
+(defn play [ctx]
+  (.then (init-audio ctx)
+         (fn []
+           (.resume (:ctx @ctx))
+           (when-not (:anchor @ctx) (start ctx)))))
 
 (defn stop [ctx]
-  (when-let [audio-ctx (:ctx @ctx)]
-    (when-let [node (:node @ctx)]
-      (-> node (.-parameters) (.get "stopped") (.setValueAtTime true (.-currentTime audio-ctx))))))
+  (clear ctx)
+  (swap! ctx assoc :position (position ctx) :anchor nil))
+
+(defn grab [ctx]
+  (init-audio ctx)
+  (swap! ctx assoc :grabbed-playing (some? (:anchor @ctx)) :queued-until 0)
+  (stop ctx))
+
+(def lead-seconds 0.04)
+(defn move [ctx seconds]
+  (let [{:keys [position node queued-until] audio-ctx :ctx} @ctx]
+    (if (and node (= "running" (.-state audio-ctx)))
+      (let [now (.-currentTime audio-ctx)
+            sample-rate (.-sampleRate audio-ctx)
+            queue-end (max now queued-until)
+            size (Math/round (* sample-rate (- (+ now lead-seconds) queue-end)))]
+        (when (pos? size)
+          (send-proc node (render ctx samples/read-cached position seconds size))
+          (swap! ctx assoc :position seconds :queued-until (+ queue-end (/ size sample-rate)))))
+      (swap! ctx assoc :position seconds))))
+
+(defn release [ctx seconds]
+  (swap! ctx assoc :position seconds)
+  (if (:grabbed-playing @ctx) (start ctx) (clear ctx)))

@@ -21,7 +21,7 @@
 (rf/reg-fx
  ::play
  (fn [{:keys [on-success]}]
-   (.then (synth/play manual-context (:offset @manual-context))
+   (.then (synth/play manual-context)
           (fn []
             (sess/setup-media-session!)
             (sess/sess-playing!)
@@ -33,6 +33,8 @@
    (synth/stop manual-context)
    (sess/sess-paused!)))
 
+(rf/reg-fx ::grab #(synth/grab manual-context))
+(rf/reg-fx ::release #(synth/release manual-context %))
 (rf/reg-fx ::top-up #(synth/top-up manual-context))
 
 (rf/reg-fx
