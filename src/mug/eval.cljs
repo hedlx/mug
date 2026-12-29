@@ -1,6 +1,5 @@
 (ns mug.eval
-  (:require [mug.domain.eval :as eval-core]
-            [mug.storage :refer [get-symph]]))
+  (:require [mug.domain.eval :as eval-core]))
 
 (def header
   (str
@@ -15,5 +14,3 @@
           (swap! manual-context assoc :gen-fn gen))))
 
 (defonce concrete-eval (eval-core/build-eval header footer "js/bootstrap"))
-
-(concrete-eval (get-symph))

@@ -1,12 +1,17 @@
-(ns mug.editor)
+(ns mug.ui.editor
+  (:require [goog.functions :as gfuncs]
+            [re-frame.core :as rf]
+            [mug.state.events :as events]
+            [mug.state.subs :as subs]))
 
-(defn editor [{on-change :on-change
-               init-value :init-value}]
-  (let [attach (fn [el]
+(defn editor []
+  (let [symphony (rf/subscribe [::subs/symphony])
+        on-change (gfuncs/debounce #(rf/dispatch [::events/edit %]) 500)
+        attach (fn [el]
                  (let [inst (-> js/window
                                 (. -monaco)
                                 (. -editor)
-                                (. create el (clj->js {:value init-value
+                                (. create el (clj->js {:value @symphony
                                                        :language "clojure"
                                                        :automaticLayout true
                                                        :minimap {:enabled false}})))]

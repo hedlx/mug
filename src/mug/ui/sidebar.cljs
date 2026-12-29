@@ -1,0 +1,57 @@
+(ns mug.ui.sidebar
+  (:require [re-frame.core :as rf]
+            [mug.state.db :refer [rates]]
+            [mug.state.events :as events]
+            [mug.state.subs :as subs]
+            [mug.ui.icons :as icons]))
+
+(def button-class "w-100 pa3 flex items-center code f5 ba br0 ")
+
+(defn- logo []
+  [:div {:class "pa3 f2 b code near-white bb b--dark-gray"} "μG"])
+
+(defn- playback []
+  (let [playing? @(rf/subscribe [::subs/playing?])]
+    [:div {:class "pa3 bb-ns b--dark-gray"}
+     [:button {:class (str button-class
+                           (if playing?
+                             "pointer bg-light-gray near-black b--light-gray"
+                             "pointer bg-transparent light-gray b--gray hover-bg-dark-gray"))
+               :on-click #(rf/dispatch [(if playing? ::events/stop ::events/play)])}
+      (if playing? [icons/stop] [icons/play])
+      (if playing? "stop" "play")]]))
+
+(defn- sample-rate []
+  [:label {:class "db pa3 bb-ns b--dark-gray code f6"}
+   "sample rate"
+   [:select {:class "db w-100 mt2 pa2 code f5 ba br0 b--gray bg-near-black light-gray pointer"
+             :value @(rf/subscribe [::subs/rate])
+             :on-change #(rf/dispatch [::events/set-rate (js/parseInt (.. % -target -value))])}
+    (for [rate rates]
+      ^{:key rate} [:option {:value rate} (str rate " Hz")])]])
+
+(defn- share []
+  (let [state @(rf/subscribe [::subs/share])]
+    [:div {:class "pa3 bt-ns b--dark-gray" :style {:margin-top "auto"}}
+     [:button {:class (str button-class "bg-transparent "
+                           (case state
+                             :copied "pointer green b--green"
+                             :loading "gray b--dark-gray"
+                             "pointer light-gray b--gray hover-bg-dark-gray"))
+               :disabled (= state :loading)
+               :on-click #(rf/dispatch-sync [::events/share])}
+      (case state
+        :copied [icons/check]
+        :loading [icons/spinner]
+        [icons/share])
+      (case state
+        :copied "Copied"
+        :loading "Sharing"
+        "Share")]]))
+
+(defn sidebar []
+  [:div {:class "w-100 w5-ns flex-none flex flex-column bb bb-0-ns br-ns b--dark-gray"}
+   [logo]
+   [playback]
+   [sample-rate]
+   [share]])
