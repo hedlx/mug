@@ -5,5 +5,6 @@
 (rf/reg-sub ::symphony :-> :symphony)
 (rf/reg-sub ::error :-> :error)
 (rf/reg-sub ::rate :-> :rate)
+(rf/reg-sub ::volume :-> :volume)
 (rf/reg-sub ::playing? :-> :playing?)
 (rf/reg-sub ::share :-> :share)

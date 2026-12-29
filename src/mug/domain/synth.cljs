@@ -8,9 +8,18 @@
               (js/window.webkitAudioContext.))]
     (.then (-> ctx (.-audioWorklet) (.addModule "worklet/buffered.js")) (fn [] ctx))))
 
-(defn- make-buffer-proc [ctx on-req]
+(defn- gain-of [volume]
+  (* volume volume))
+
+(defn- make-gain [ctx volume]
+  (let [gain (.createGain ctx)]
+    (set! (.. gain -gain -value) (gain-of volume))
+    (.connect gain (.-destination ctx))
+    gain))
+
+(defn- make-buffer-proc [ctx output on-req]
   (let [node (js/AudioWorkletNode. ctx "buffer-processor")]
-    (.connect node (.-destination ctx))
+    (.connect node output)
     (-> node
         (.-port)
         (-> .-onmessage (set! (fn [e] (on-req e node)))))
@@ -64,10 +73,13 @@
 (defn- init-audio [ctx]
   (or (:ready @ctx)
       (let [ready (.then (make-audio-ctx)
-                         #(swap! ctx assoc
-                                 :ctx %
-                                 :node (make-buffer-proc % (fn [] (on-req ctx)))
-                                 :buffer-size (quot (.-sampleRate %) 4)))]
+                         (fn [audio-ctx]
+                           (let [gain (make-gain audio-ctx (:volume @ctx))]
+                             (swap! ctx assoc
+                                    :ctx audio-ctx
+                                    :gain gain
+                                    :node (make-buffer-proc audio-ctx gain (fn [] (on-req ctx)))
+                                    :buffer-size (quot (.-sampleRate audio-ctx) 4)))))]
         (swap! ctx assoc :ready ready)
         ready)))
 
@@ -82,6 +94,12 @@
     (send-next ctx)
     (run-from ctx position)
     (swap! ctx assoc :started (:anchor @ctx) :started-from position)))
+
+(def volume-smoothing 0.01)
+(defn set-volume [ctx volume]
+  (swap! ctx assoc :volume volume)
+  (when-let [gain (:gain @ctx)]
+    (.setTargetAtTime (.-gain gain) (gain-of volume) (.-currentTime (:ctx @ctx)) volume-smoothing)))
 
 (defn play [ctx]
   (.then (init-audio ctx)

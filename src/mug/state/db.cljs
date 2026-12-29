@@ -11,6 +11,7 @@
    :symphony ""
    :error nil
    :rate default-rate
+   :volume 1
    :playing? false
    :shared? false
    :share :idle})

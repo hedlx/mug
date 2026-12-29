@@ -18,14 +18,17 @@
  ::init
  [(rf/inject-cofx ::fx/saved) (rf/inject-cofx ::fx/link)]
  (fn [{:keys [saved link]} _]
-   (let [{:keys [symphony paste rate]} link]
-     (cond
-       symphony (open-track db/initial link true)
-       paste {:db db/initial
-              :fx [[::fx/download {:paste paste
-                                   :on-success [::downloaded rate]
-                                   :on-failure [::download-failed]}]]}
-       :else (open-track db/initial saved false)))))
+   (let [{:keys [symphony paste rate]} link
+         volume (:volume saved)
+         db (assoc db/initial :volume volume)]
+     (update (cond
+               symphony (open-track db link true)
+               paste {:db db
+                      :fx [[::fx/download {:paste paste
+                                           :on-success [::downloaded rate]
+                                           :on-failure [::download-failed]}]]}
+               :else (open-track db saved false))
+             :fx conj [::fx/apply-volume volume]))))
 
 (rf/reg-event-fx
  ::downloaded
@@ -63,6 +66,13 @@
          [::fx/apply-rate rate]
          (when-not shared? [::fx/save {:rate rate}])
          (evaluate symphony)]}))
+
+(rf/reg-event-fx
+ ::set-volume
+ (fn [{:keys [db]} [_ volume]]
+   {:db (assoc db :volume volume)
+    :fx [[::fx/apply-volume volume]
+         [::fx/save {:volume volume}]]}))
 
 (rf/reg-event-fx
  ::play

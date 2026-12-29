@@ -11,4 +11,5 @@
            :position 0
            :anchor nil
            :node nil
-           :gain 1})))
+           :gain nil
+           :volume 1})))

@@ -31,6 +31,16 @@
     (for [rate rates]
       ^{:key rate} [:option {:value rate} (str rate " Hz")])]])
 
+(defn- volume []
+  (let [value @(rf/subscribe [::subs/volume])]
+    [:label {:class "db pa3 bb-ns b--dark-gray code f6"}
+     (str "volume " (Math/round (* 100 value)) "%")
+     [:input {:class "db w-100 mt2 pointer"
+              :style {:accent-color "#cccccc"}
+              :type "range" :min 0 :max 1 :step 0.01
+              :value value
+              :on-change #(rf/dispatch [::events/set-volume (js/parseFloat (.. % -target -value))])}]]))
+
 (defn- share []
   (let [state @(rf/subscribe [::subs/share])]
     [:div {:class "pa3 bt-ns b--dark-gray" :style {:margin-top "auto"}}
@@ -54,5 +64,6 @@
   [:div {:class "w-100 w5-ns flex-none flex flex-column bb bb-0-ns br-ns b--dark-gray"}
    [logo]
    [playback]
+   [volume]
    [sample-rate]
    [share]])

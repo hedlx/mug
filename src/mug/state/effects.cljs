@@ -39,6 +39,7 @@
 (rf/reg-fx ::grab #(synth/grab manual-context))
 (rf/reg-fx ::release #(synth/release manual-context %))
 (rf/reg-fx ::top-up #(synth/top-up manual-context))
+(rf/reg-fx ::apply-volume #(synth/set-volume manual-context %))
 
 (rf/reg-fx
  ::apply-rate
