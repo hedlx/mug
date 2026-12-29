@@ -13,6 +13,12 @@
      (catch js/Error _ 0))
    -1 1))
 
+(defn gen-error [ctx]
+  (try
+    ((:gen-fn @ctx) (fnt 0))
+    nil
+    (catch js/Error e (str "gen: " (.-message e)))))
+
 (defn chunks [ctx]
   (let [{:keys [gen-fn rate cache]} @ctx]
     (if (and (identical? gen-fn (:gen-fn cache)) (= rate (:rate cache)))

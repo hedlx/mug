@@ -11,13 +11,18 @@
    [icons/spinner]
    "Loading track"])
 
+(defn- error-message []
+  (when-let [error @(rf/subscribe [::subs/error])]
+    [:div {:class "flex-none pa3 bt b--dark-gray code f6 light-red" :role "alert"} error]))
+
 (defn- app []
   [:div {:class "bg-near-black silver flex flex-column flex-row-ns vh-100 w-100"}
    [sidebar]
    [:div {:class "flex-auto flex flex-column overflow-hidden"}
     [spectrogram]
     [:div {:class "flex-auto flex overflow-hidden"}
-     [editor]]]])
+     [editor]]
+    [error-message]]])
 
 (defn root []
   (if @(rf/subscribe [::subs/loading?])

@@ -4,7 +4,9 @@
             [mug.state.effects :as fx]))
 
 (defn- evaluate [source]
-  [::fx/evaluate {:source source :on-success [::evaluated source]}])
+  [::fx/evaluate {:source source
+                  :on-success [::evaluated source]
+                  :on-failure [::evaluation-failed]}])
 
 (defn- open-track [db {:keys [symphony rate]} shared?]
   (let [rate (db/valid-rate rate)]
@@ -44,11 +46,14 @@
 
 (rf/reg-event-fx
  ::evaluated
- (fn [{{:keys [shared? symphony rate] :as db} :db} [_ source]]
-   (when-not (and shared? (= source symphony))
-     {:db (assoc db :symphony source :shared? false)
+ (fn [{{:keys [shared? symphony rate] :as db} :db} [_ source error]]
+   (if (and shared? (= source symphony))
+     {:db (assoc db :error error)}
+     {:db (assoc db :symphony source :shared? false :error error)
       :fx [[::fx/save {:symphony source :rate rate}]
            (when shared? [::fx/clear-link])]})))
+
+(rf/reg-event-db ::evaluation-failed (fn [db [_ error]] (assoc db :error error)))
 
 (rf/reg-event-fx
  ::set-rate

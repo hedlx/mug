@@ -9,6 +9,7 @@
 (def initial
   {:loading? true
    :symphony ""
+   :error nil
    :rate default-rate
    :playing? false
    :shared? false

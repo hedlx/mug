@@ -1,6 +1,7 @@
 (ns mug.state.effects
   (:require [re-frame.core :as rf]
             [mug.context :refer [manual-context]]
+            [mug.domain.samples :as samples]
             [mug.domain.stdlib :as std]
             [mug.domain.synth :as synth]
             [mug.eval :as eval]
@@ -15,8 +16,10 @@
 
 (rf/reg-fx
  ::evaluate
- (fn [{:keys [source on-success]}]
-   (eval/concrete-eval source #(rf/dispatch on-success))))
+ (fn [{:keys [source on-success on-failure]}]
+   (eval/concrete-eval source
+                       #(rf/dispatch (conj on-success (or % (samples/gen-error manual-context))))
+                       #(rf/dispatch (conj on-failure %)))))
 
 (rf/reg-fx
  ::play
