@@ -1,4 +1,5 @@
 (ns mug.domain.stdlib
+  (:refer-clojure :exclude [seq])
   (:require [mug.domain.stdlibm])
   (:require-macros [mug.domain.stdlibm :refer [defsig]]))
 
@@ -99,4 +100,20 @@
   (let [[left right] (if (vector? signal) signal [signal signal])]
     [(fn [fnt] (* (left fnt) (Math/cos (angle position fnt))))
      (fn [fnt] (* (right fnt) (Math/sin (angle position fnt))))]))
+
+(defn- seq$ [len freqs cums total osc args fnt]
+  (let [t (norm (unwrap fnt))
+        n (count freqs)
+        loop (Math/floor (/ t (* n len)))
+        i (mod (Math/floor (/ t len)) n)
+        f (freqs i)]
+    (if (pos? f)
+      (let [cycles (+ (* loop total) (cums i) (* f (- t (* len (+ (* loop n) i)))))]
+        (apply osc (with-meta (fn [] (* (/ cycles f) @rate)) {:fnt true}) f args))
+      0)))
+#_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
+(defn seq [len pattern osc & args]
+  (let [freqs (mapv #(or % 0) pattern)
+        cums (vec (reductions + 0 (map #(* % len) freqs)))]
+    (partial seq$ len freqs cums (peek cums) osc args)))
 
