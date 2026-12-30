@@ -155,3 +155,64 @@
     (when-not edges (throw (ex-info "adsr: gate must be made by gate" {})))
     #(adsr-level edges a d s r 16 (norm (unwrap %)))))
 
+(def ^:private cache-size 65536)
+(defn- fnt-at [x] (with-meta (fn [] x) {:fnt true}))
+(defn- recursive [size warm step]
+  (let [st (js/Float64Array. size)
+        keys (.fill (js/Float64Array. cache-size) js/NaN)
+        vals (js/Float64Array. cache-size)
+        last (volatile! js/NaN)]
+    (fn [fnt]
+      (let [t (Math/floor (unwrap fnt))
+            slot (mod t cache-size)]
+        (if (== (aget keys slot) t)
+          (aget vals slot)
+          (let [w (Math/round (* warm @rate))
+                start (* w (Math/floor (/ t w)))
+                from (if (and (== t (inc @last)) (not= t start))
+                       t
+                       (do (.fill st 0) (if (neg? t) (- start w) (max 0 (- start w)))))]
+            (loop [x from]
+              (let [y (step st (fnt-at x))]
+                (when (>= x start)
+                  (aset keys (mod x cache-size) x)
+                  (aset vals (mod x cache-size) y))
+                (if (< x t)
+                  (recur (inc x))
+                  (do (vreset! last t) y))))))))))
+
+(defn- svf-step [mode cutoff q input st fnt]
+  (let [fc (min (* 0.49 @rate) (max 1 (if (fn? cutoff) (cutoff fnt) cutoff)))
+        g (Math/tan (/ (* Math/PI fc) @rate))
+        k (/ 1 (if (fn? q) (q fnt) q))
+        a1 (/ 1 (+ 1 (* g (+ g k))))
+        a2 (* g a1)
+        a3 (* g a2)
+        v0 (input fnt)
+        ic1 (aget st 0)
+        ic2 (aget st 1)
+        v3 (- v0 ic2)
+        v1 (+ (* a1 ic1) (* a2 v3))
+        v2 (+ ic2 (* a2 ic1) (* a3 v3))]
+    (aset st 0 (- (* 2 v1) ic1))
+    (aset st 1 (- (* 2 v2) ic2))
+    (case mode
+      :low v2
+      :high (- v0 (* k v1) v2))))
+(defn- svf-warm [cutoff q]
+  (let [fc (if (fn? cutoff) 20 (max 20 cutoff))
+        q (if (fn? q) 10 q)]
+    (min 2 (max 0.01 (/ (* 40 q) (* 2 Math/PI fc))))))
+(defn- svf [mode cutoff q input]
+  (recursive 2 (svf-warm cutoff q) (partial svf-step mode cutoff q input)))
+
+#_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
+(defsig lpf
+  ([cutoff q input] (svf :low cutoff q input))
+  ([cutoff input] (lpf cutoff 0.7071 input)))
+
+#_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
+(defsig hpf
+  ([cutoff q input] (svf :high cutoff q input))
+  ([cutoff input] (hpf cutoff 0.7071 input)))
+
