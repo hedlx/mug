@@ -13,6 +13,9 @@
       (/ 128)))
 (defn unwrap [fnt] (fnt))
 
+#_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
+(defn midi [n] (* 440 (Math/pow 2 (/ (- n 69) 12))))
+
 (defn- sine$ [freq shift fnt] 
   (let [nt (norm (unwrap fnt))]
     (Math/sin (+ (* 2 Math/PI nt freq) shift))))

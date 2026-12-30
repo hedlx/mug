@@ -7,6 +7,7 @@
       (:require [mug.gen]
                 [mug.domain.params]
                 [mug.domain.stdlib :as s]
+                [mug.domain.notes :as n]
                 [mug.domain.stdlibm])
       (:require-macros [mug.domain.stdlibm :refer [defsig defparam]]))))
 

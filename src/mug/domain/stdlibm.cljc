@@ -14,6 +14,11 @@
   (let [foo (cons 'fn body)]
     `(def ~name (signal-form ~foo))))
 
+(defmacro defnotes []
+  (let [names ["c" "cs" "d" "ds" "e" "f" "fs" "g" "gs" "a" "as" "b"]]
+    `(do ~@(for [n (range 128)]
+             `(def ~(symbol (str (names (mod n 12)) (dec (quot n 12)))) ~n)))))
+
 (defmacro defparam [name value & {:as opts}]
   (when-not (or (number? value) (boolean? value) (keyword? value) (string? value))
     (throw (ex-info (str "defparam " name ": value must be a literal") {})))
