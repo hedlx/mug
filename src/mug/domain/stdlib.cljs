@@ -57,6 +57,22 @@
   ([freq shift] (partial triangle$ freq shift))
   ([freq] (triangle freq 0)))
 
+(defn- pcg [x]
+  (let [state (unsigned-bit-shift-right (+ (Math/imul x 747796405) 2891336453) 0)
+        word (Math/imul (bit-xor (unsigned-bit-shift-right state (+ (unsigned-bit-shift-right state 28) 4)) state)
+                        277803737)]
+    (unsigned-bit-shift-right (bit-xor (unsigned-bit-shift-right word 22) word) 0)))
+(defn- noise$ [seed fnt]
+  (-> (unwrap fnt)
+      (bit-xor (pcg seed))
+      (pcg)
+      (/ 2147483648)
+      (- 1)))
+#_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
+(defsig noise
+  ([seed] (partial noise$ seed))
+  ([] (noise 0)))
+
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
 (defsig gain
   ([value level] (if (fn? value) #(* level (value %)) (* level value)))
