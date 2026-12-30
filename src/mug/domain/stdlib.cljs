@@ -84,6 +84,10 @@
   (fn [fnt] (->> opts (map #(% fnt)) (reduce +))))
 
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
+(defsig mul [& opts]
+  (fn [fnt] (->> opts (map #(% fnt)) (reduce *))))
+
+#_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
 (defn stereo [left right] [left right])
 
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
