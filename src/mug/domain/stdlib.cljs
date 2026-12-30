@@ -33,6 +33,21 @@
   ([freq shift] (partial saw$ freq shift))
   ([freq] (saw freq 0)))
 
+(defn- pulse$ [freq width shift fnt]
+  (let [nt (norm (+ (unwrap fnt) shift))
+        phase (- (* nt freq) (Math/floor (* nt freq)))
+        w (if (fn? width) (width fnt) width)]
+    (if (< phase w) 1 -1)))
+#_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
+(defsig pulse
+  ([freq width shift] (partial pulse$ freq width shift))
+  ([freq width] (pulse freq width 0)))
+
+#_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
+(defsig square
+  ([freq shift] (pulse freq 0.5 shift))
+  ([freq] (square freq 0)))
+
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
 (defsig gain
   ([value level] (if (fn? value) #(* level (value %)) (* level value)))
