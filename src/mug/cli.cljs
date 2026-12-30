@@ -18,7 +18,7 @@
 
 (defn- write-wav [out rate samples]
   (let [wav (WaveFile.)]
-    (.fromScratch wav 1 rate "32f" samples)
+    (.fromScratch wav 2 rate "32f" (into-array samples))
     (fs/writeFileSync out (.toBuffer wav))))
 
 (defn- render [out rate seconds warning]

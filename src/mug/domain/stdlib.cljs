@@ -31,11 +31,29 @@
   ([freq] (saw freq 0)))
 
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
-(defn gain
-  ([value level] (* level value))
+(defsig gain
+  ([value level] (if (fn? value) #(* level (value %)) (* level value)))
   ([level] #(* level %)))
 
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
 (defsig add [& opts]
   (fn [fnt] (->> opts (map #(% fnt)) (reduce +))))
+
+#_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
+(defn stereo [left right] [left right])
+
+#_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
+(defn mono [signal]
+  (if (vector? signal)
+    (let [[left right] signal]
+      (fn [fnt] (/ (+ (left fnt) (right fnt)) 2)))
+    signal))
+
+(defn- angle [position fnt]
+  (* (inc (if (fn? position) (position fnt) position)) (/ Math/PI 4)))
+#_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
+(defn pan [signal position]
+  (let [[left right] (if (vector? signal) signal [signal signal])]
+    [(fn [fnt] (* (left fnt) (Math/cos (angle position fnt))))
+     (fn [fnt] (* (right fnt) (Math/sin (angle position fnt))))]))
 

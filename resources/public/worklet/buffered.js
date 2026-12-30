@@ -8,17 +8,17 @@ class BufferProcessor extends AudioWorkletProcessor {
 
   constructor (...args) {
     super(...args)
-    this.buffer = []
+    this.buffers = [[], []]
     this.size = 0
     this.notified = false
 
     this.port.onmessage = (e) => {
       if (e.data === 'CLEAR') {
-        this.buffer = []
+        this.buffers = this.buffers.map(() => [])
         return
       }
-      this.size = e.data.length
-      this.buffer = this.buffer.concat(e.data)
+      this.size = e.data[0].length
+      this.buffers = this.buffers.map((buffer, channel) => buffer.concat(e.data[channel]))
       this.notified = false
     }
   }
@@ -29,23 +29,24 @@ class BufferProcessor extends AudioWorkletProcessor {
     }
 
     const len = outputs[0][0].length
-    const values = this.buffer.slice(0, len)
-    this.buffer = this.buffer.slice(len)
+    const values = this.buffers.map(buffer => buffer.slice(0, len))
+    this.buffers = this.buffers.map(buffer => buffer.slice(len))
 
-    if (values.length < len) {
+    if (values[0].length < len) {
       return true
     }
 
-    if (!this.notified && (this.buffer.length < (this.size / 2))) {
+    if (!this.notified && (this.buffers[0].length < (this.size / 2))) {
       this.notified = true
       this.port.postMessage('DATA_REQUIRED')
     }
 
     outputs.forEach(
       output => output
-        .forEach(samples => {
+        .forEach((samples, channel) => {
+          const source = values[Math.min(channel, values.length - 1)]
           for (let i = 0; i < samples.length; i++) {
-            samples[i] = values[i]
+            samples[i] = source[i]
           }
         }))
 

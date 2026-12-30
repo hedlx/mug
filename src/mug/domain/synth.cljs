@@ -18,7 +18,7 @@
     gain))
 
 (defn- make-buffer-proc [ctx output on-req]
-  (let [node (js/AudioWorkletNode. ctx "buffer-processor")]
+  (let [node (js/AudioWorkletNode. ctx "buffer-processor" #js {:outputChannelCount #js [2]})]
     (.connect node output)
     (-> node
         (.-port)

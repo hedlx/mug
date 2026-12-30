@@ -40,7 +40,7 @@
         rate (:rate @manual-context)
         size (spectrum/window-size rate)
         start (- (Math/round (* rate seconds)) (quot size 2))
-        samples (samples/read-all manual-context start size)
+        samples (samples/mix (samples/read-all manual-context start size))
         levels (spectrum/levels samples rate rows)]
     (.set (js/Uint32Array. (.. image -data -buffer))
           (.from js/Uint32Array levels color))
@@ -103,7 +103,7 @@
   (let [scale js/devicePixelRatio
         rate (:rate @manual-context)
         size (Math/round (* rate wave-seconds))
-        samples (samples/read-all manual-context (-(Math/round (* rate position)) size) (* 2 size))
+        samples (samples/mix (samples/read-all manual-context (-(Math/round (* rate position)) size) (* 2 size)))
         start (rising-edge samples size)]
     (.beginPath ctx)
     (dotimes [y (inc height)]

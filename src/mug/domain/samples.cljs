@@ -13,9 +13,13 @@
      (catch js/Error _ 0))
    -1 1))
 
+(defn- channels [gen-fn]
+  (if (vector? gen-fn) gen-fn [gen-fn gen-fn]))
+
 (defn gen-error [ctx]
   (try
-    ((:gen-fn @ctx) (fnt 0))
+    (doseq [gen-fn (channels (:gen-fn @ctx))]
+      (gen-fn (fnt 0)))
     nil
     (catch js/Error e (str "gen: " (.-message e)))))
 
@@ -23,7 +27,9 @@
   (let [{:keys [gen-fn rate cache]} @ctx]
     (if (and (identical? gen-fn (:gen-fn cache)) (= rate (:rate cache)))
       (:chunks cache)
-      (let [chunks (js/Map.)]
+      (let [[left right] (channels gen-fn)
+            left-chunks (js/Map.)
+            chunks [left-chunks (if (identical? left right) left-chunks (js/Map.))]]
         (swap! ctx assoc :cache {:gen-fn gen-fn :rate rate :chunks chunks})
         chunks))))
 
@@ -40,15 +46,21 @@
           (.delete chunks (.-value (.next (.keys chunks)))))
         chunk)))
 
-(defn- read-with [get-chunk ctx start size]
-  (let [gen-fn (:gen-fn @ctx)
-        chunks (chunks ctx)
-        result (js/Float32Array. size)]
+(defn- read-channel [get-chunk chunks gen-fn start size]
+  (let [result (js/Float32Array. size)]
     (dotimes [i size]
       (let [x (max 0 (+ start i))
             index (quot x chunk-size)]
         (aset result i (aget (get-chunk chunks gen-fn index) (- x (* index chunk-size))))))
     result))
 
+(defn- read-with [get-chunk ctx start size]
+  (let [gen-fns (channels (:gen-fn @ctx))
+        chunks (chunks ctx)]
+    (mapv #(read-channel get-chunk %1 %2 start size) chunks gen-fns)))
+
 (def read-all (partial read-with get-chunk))
 (def read-cached (partial read-with cached-chunk))
+
+(defn mix [[left right]]
+  (.map left #(/ (+ %1 (aget right %2)) 2)))

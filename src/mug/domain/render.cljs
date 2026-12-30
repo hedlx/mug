@@ -21,8 +21,11 @@
         step (/ (- last-sample first-sample) size)
         start (- (Math/floor (min first-sample last-sample)) taps)
         end (+ (Math/ceil (max first-sample last-sample)) taps 1)
-        samples (read ctx start (- end start))
+        channels (read ctx start (- end start))
         cutoff (min 1 (/ 1 (Math/abs step)))]
     (into-array
-     (map #(resample samples (- (+ first-sample (* % step)) start) cutoff)
-          (range size)))))
+     (map (fn [samples]
+            (into-array
+             (map #(resample samples (- (+ first-sample (* % step)) start) cutoff)
+                  (range size))))
+          channels))))
