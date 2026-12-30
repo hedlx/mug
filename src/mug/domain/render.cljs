@@ -1,4 +1,5 @@
-(ns mug.domain.render)
+(ns mug.domain.render
+  (:require [mug.domain.chunks :as chunks]))
 
 (def taps 8)
 (defn- weight [x cutoff]
@@ -14,14 +15,20 @@
         (let [w (weight (- i position) cutoff)]
           (recur (inc i) (+ acc (* w (aget samples i))) (+ total w)))))))
 
-(defn render [ctx read from to size]
-  (let [rate (:rate @ctx)
+(defn- sample-span [rate from to]
+  [(- (Math/floor (* rate (min from to))) taps)
+   (+ (Math/ceil (* rate (max from to))) taps 1)])
+
+(defn ready? [cache from to]
+  (let [[start end] (sample-span (:rate cache) from to)]
+    (chunks/ready? cache start (- end start))))
+
+(defn render [cache from to size]
+  (let [rate (:rate cache)
         first-sample (* from rate)
-        last-sample (* to rate)
-        step (/ (- last-sample first-sample) size)
-        start (- (Math/floor (min first-sample last-sample)) taps)
-        end (+ (Math/ceil (max first-sample last-sample)) taps 1)
-        channels (read ctx start (- end start))
+        step (/ (- (* to rate) first-sample) size)
+        [start end] (sample-span rate from to)
+        channels (chunks/read cache start (- end start))
         cutoff (min 1 (/ 1 (Math/abs step)))]
     (into-array
      (map (fn [samples]

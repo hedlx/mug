@@ -1,16 +1,11 @@
 (ns mug.state.effects
   (:require [re-frame.core :as rf]
             [mug.context :refer [manual-context]]
-            [mug.domain.samples :as samples]
-            [mug.domain.stdlib :as std]
             [mug.domain.synth :as synth]
-            [mug.eval :as eval]
             [mug.media-session :as sess]
+            [mug.pool :as pool]
             [mug.share :as share]
-            [mug.storage :as storage]
-            [shadow.cljs.bootstrap.browser :as boot]))
-
-(defonce concrete-eval (eval/build {:init boot/init :load boot/load} "js/bootstrap"))
+            [mug.storage :as storage]))
 
 (rf/reg-cofx ::saved #(assoc % :saved (storage/load)))
 (rf/reg-cofx ::link #(assoc % :link (share/open)))
@@ -19,10 +14,11 @@
 
 (rf/reg-fx
  ::evaluate
- (fn [{:keys [source on-success on-failure]}]
-   (concrete-eval source
-                  #(rf/dispatch (conj on-success (or % (samples/gen-error manual-context))))
-                  #(rf/dispatch (conj on-failure %)))))
+ (fn [{:keys [source rate on-success on-failure]}]
+   (pool/evaluate source
+                  rate
+                  (fn [{:keys [warning failure]}]
+                    (rf/dispatch (if failure (conj on-failure failure) (conj on-success warning)))))))
 
 (rf/reg-fx
  ::play
@@ -41,14 +37,7 @@
 
 (rf/reg-fx ::grab #(synth/grab manual-context))
 (rf/reg-fx ::release #(synth/release manual-context %))
-(rf/reg-fx ::top-up #(synth/top-up manual-context))
 (rf/reg-fx ::apply-volume #(synth/set-volume manual-context %))
-
-(rf/reg-fx
- ::apply-rate
- (fn [rate]
-   (swap! manual-context assoc :rate rate)
-   (reset! std/rate rate)))
 
 (rf/reg-fx
  ::download

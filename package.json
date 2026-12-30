@@ -6,9 +6,9 @@
   "license": "MIT",
   "scripts": {
     "monaco": "esbuild monaco=src/js/main.js editor.worker=monaco-editor/editor/editor.worker.js --bundle --minify --loader:.ttf=file",
-    "dev": "pnpm monaco --outdir=resources/public/js && shadow-cljs watch app bootstrap",
+    "dev": "pnpm monaco --outdir=resources/public/js && shadow-cljs watch app worker bootstrap",
     "cli": "shadow-cljs --force-spawn compile cli && shadow-cljs --force-spawn release bootstrap --config-merge '{:output-dir \"out/cli/bootstrap\"}'",
-    "prod": "pnpm monaco --outdir=prod/js && shadow-cljs release app --config-merge '{:output-dir \"prod/js\"}' && shadow-cljs release bootstrap --config-merge '{:output-dir \"prod/js/bootstrap\"}'"
+    "prod": "pnpm monaco --outdir=prod/js && shadow-cljs release app --config-merge '{:output-dir \"prod/js\"}' && shadow-cljs release worker --config-merge '{:output-dir \"prod/js/worker\"}' && shadow-cljs release bootstrap --config-merge '{:output-dir \"prod/js/bootstrap\"}'"
   },
   "dependencies": {
     "fflate": "^0.8.4",

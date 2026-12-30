@@ -8,7 +8,7 @@ cp -r resources/public/worklet prod
 cp -r resources/public/assets prod
 
 pnpm prod
-rm prod/js/manifest.edn
+rm prod/js/manifest.edn prod/js/worker/manifest.edn
 
 hashed() {
     sha=`sha256sum prod/$1/$2.$3 | cut -c -20`
@@ -19,6 +19,10 @@ hashed() {
 worklet=`hashed worklet buffered js`
 grep -q worklet/buffered.js prod/js/app.js
 sed -i "s|worklet/buffered.js|worklet/${worklet}|" prod/js/app.js
+
+worker=`hashed js/worker worker js`
+grep -q js/worker/worker.js prod/js/app.js
+sed -i "s|js/worker/worker.js|js/worker/${worker}|" prod/js/app.js
 
 app=`hashed js app js`
 monaco=`hashed js monaco js`

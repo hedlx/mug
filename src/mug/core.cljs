@@ -1,7 +1,10 @@
 (ns mug.core
   (:require [re-frame.core :as rf]
             [reagent.dom.client :as rdc]
+            [mug.context :refer [manual-context]]
+            [mug.domain.synth :as synth]
             [mug.media-session :as sess]
+            [mug.pool :as pool]
             [mug.state.events :as events]
             [mug.ui.root :as root]))
 
@@ -16,5 +19,7 @@
     (set! *print-fn* (fn [& _])))
   (.addEventListener js/window "hashchange" #(.reload js/location))
   (sess/set-callbacks! #(rf/dispatch [::events/play]) #(rf/dispatch [::events/stop]))
+  (pool/start! {:position #(synth/position manual-context)
+                :on-live #(swap! manual-context assoc :cache %)})
   (rf/dispatch-sync [::events/init])
   (mount-root))

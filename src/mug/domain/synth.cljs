@@ -1,6 +1,5 @@
 (ns mug.domain.synth
-  (:require [mug.domain.render :refer [render]]
-            [mug.domain.samples :as samples]))
+  (:require [mug.domain.render :refer [render]]))
 
 (defn make-audio-ctx []
   (let [ctx (if js/window.AudioContext.
@@ -29,16 +28,11 @@
   (-> proc (.-port) (.postMessage data)))
 
 (defn- send-next [ctx]
-  (let [{:keys [node offset buffer-size] audio-ctx :ctx} @ctx
+  (let [{:keys [node offset buffer-size cache] audio-ctx :ctx} @ctx
         sample-rate (.-sampleRate audio-ctx)
         end (+ offset buffer-size)]
-    (swap! ctx assoc :offset end :topped-up false)
-    (send-proc node (render ctx samples/read-all (/ offset sample-rate) (/ end sample-rate) buffer-size))))
-
-(defn top-up [ctx]
-  (when (and (:anchor @ctx) (not (:topped-up @ctx)))
-    (send-next ctx)
-    (swap! ctx assoc :topped-up true)))
+    (swap! ctx assoc :offset end)
+    (send-proc node (render cache (/ offset sample-rate) (/ end sample-rate) buffer-size))))
 
 (defn- rendered-position [ctx]
   (let [{:keys [position anchor] audio-ctx :ctx} @ctx]
@@ -118,14 +112,14 @@
 
 (def lead-seconds 0.04)
 (defn move [ctx seconds]
-  (let [{:keys [position node queued-until] audio-ctx :ctx} @ctx]
+  (let [{:keys [position node queued-until cache] audio-ctx :ctx} @ctx]
     (if (and node (= "running" (.-state audio-ctx)))
       (let [now (.-currentTime audio-ctx)
             sample-rate (.-sampleRate audio-ctx)
             queue-end (max now queued-until)
             size (Math/round (* sample-rate (- (+ now lead-seconds) queue-end)))]
         (when (pos? size)
-          (send-proc node (render ctx samples/read-cached position seconds size))
+          (send-proc node (render cache position seconds size))
           (swap! ctx assoc :position seconds :queued-until (+ queue-end (/ size sample-rate)))))
       (swap! ctx assoc :position seconds))))
 

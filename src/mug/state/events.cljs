@@ -3,16 +3,16 @@
             [mug.state.db :as db]
             [mug.state.effects :as fx]))
 
-(defn- evaluate [source]
+(defn- evaluate [source rate]
   [::fx/evaluate {:source source
+                  :rate rate
                   :on-success [::evaluated source]
                   :on-failure [::evaluation-failed]}])
 
 (defn- open-track [db {:keys [symphony rate]} shared?]
   (let [rate (db/valid-rate rate)]
     {:db (assoc db :loading? false :symphony symphony :rate rate :shared? shared?)
-     :fx [[::fx/apply-rate rate]
-          (evaluate symphony)]}))
+     :fx [(evaluate symphony rate)]}))
 
 (rf/reg-event-fx
  ::init
@@ -44,15 +44,15 @@
 
 (rf/reg-event-fx
  ::edit
- (fn [_ [_ source]]
-   {:fx [(evaluate source)]}))
+ (fn [{:keys [db]} [_ source]]
+   {:fx [(evaluate source (:rate db))]}))
 
 (rf/reg-event-fx
  ::evaluated
- (fn [{{:keys [shared? symphony rate] :as db} :db} [_ source error]]
+ (fn [{{:keys [shared? symphony rate] :as db} :db} [_ source warning]]
    (if (and shared? (= source symphony))
-     {:db (assoc db :error error)}
-     {:db (assoc db :symphony source :shared? false :error error)
+     {:db (assoc db :error warning)}
+     {:db (assoc db :symphony source :shared? false :error warning)
       :fx [[::fx/save {:symphony source :rate rate}]
            (when shared? [::fx/clear-link])]})))
 
@@ -60,12 +60,10 @@
 
 (rf/reg-event-fx
  ::set-rate
- (fn [{{:keys [shared? symphony playing?] :as db} :db} [_ rate]]
+ (fn [{{:keys [shared? symphony] :as db} :db} [_ rate]]
    {:db (assoc db :rate rate)
-    :fx [(when playing? [::fx/top-up])
-         [::fx/apply-rate rate]
-         (when-not shared? [::fx/save {:rate rate}])
-         (evaluate symphony)]}))
+    :fx [(when-not shared? [::fx/save {:rate rate}])
+         (evaluate symphony rate)]}))
 
 (rf/reg-event-fx
  ::set-volume

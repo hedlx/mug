@@ -4,14 +4,14 @@
 (def header
   (str
    '(ns mug.player
-      (:require [mug.context :refer [manual-context]]
+      (:require [mug.gen]
                 [mug.domain.stdlib :as std]
                 [mug.domain.stdlibm])
       (:require-macros [mug.domain.stdlibm :refer [defsig]]))))
 
 (def footer
   (str '(when-not (nil? (resolve 'gen))
-          (swap! manual-context assoc :gen-fn gen))))
+          (reset! mug.gen/current gen))))
 
 (defn build [boot path]
   (eval-core/build-eval boot header footer path))

@@ -2,7 +2,7 @@
   (:require [goog.math :as math]
             [re-frame.core :as rf]
             [mug.context :refer [manual-context]]
-            [mug.domain.samples :as samples]
+            [mug.domain.chunks :as chunks]
             [mug.domain.spectrum :as spectrum]
             [mug.domain.synth :as synth]
             [mug.state.events :as events]
@@ -33,15 +33,17 @@
 (defn- color [db]
   (aget colors (Math/round (* 255 (math/clamp (/ (- db min-db) (- max-db min-db)) 0 1)))))
 
-(defn- draw-column [canvas x seconds]
+(defn- column-span [cache seconds]
+  (let [rate (:rate cache)
+        size (spectrum/window-size rate)]
+    [(- (Math/round (* rate seconds)) (quot size 2)) size]))
+
+(defn- draw-column [canvas x cache [start size]]
   (let [ctx (.getContext canvas "2d")
         rows (.-height canvas)
         image (.createImageData ctx 1 rows)
-        rate (:rate @manual-context)
-        size (spectrum/window-size rate)
-        start (- (Math/round (* rate seconds)) (quot size 2))
-        samples (samples/mix (samples/read-all manual-context start size))
-        levels (spectrum/levels samples rate rows)]
+        samples (chunks/mix (chunks/read cache start size))
+        levels (spectrum/levels samples (:rate cache) rows)]
     (.set (js/Uint32Array. (.. image -data -buffer))
           (.from js/Uint32Array levels color))
     (.putImageData ctx image x 0)))
@@ -60,32 +62,37 @@
       (.delete tiles (.-value (.next (.keys tiles)))))
     tile))
 
-(defn- fill-column [{:keys [columns-per-second] :as cache} column]
+(defn- fill-column [{:keys [columns-per-second] :as view} cache column]
   (when (>= column 0)
     (let [index (quot column columns-per-second)
           x (mod column columns-per-second)
-          {:keys [canvas ready]} (get-tile cache index)]
-      (when (zero? (aget ready x))
-        (draw-column canvas x (/ column columns-per-second))
+          {:keys [canvas ready]} (get-tile view index)
+          [start size :as span] (column-span cache (/ column columns-per-second))]
+      (when (and (zero? (aget ready x)) (chunks/ready? cache start size))
+        (draw-column canvas x cache span)
         (aset ready x 1)))))
 
-(defn- fill [{:keys [columns-per-second] :as cache} position]
+(defn- fill [{:keys [columns-per-second] :as view} cache position]
   (let [deadline (+ (js/performance.now) budget-ms)
         center (Math/floor (* position columns-per-second))
         reach (* columns-per-second (inc (/ visible-seconds 2)))]
     (loop [distance 0]
       (when (and (<= distance reach) (< (js/performance.now) deadline))
-        (fill-column cache (+ center distance))
-        (fill-column cache (- center distance))
+        (fill-column view cache (+ center distance))
+        (fill-column view cache (- center distance))
         (recur (inc distance))))))
 
-(defn- current-cache [cache canvas]
+(defn- current-view [view canvas cache]
   (let [columns-per-second (max 1 (Math/round (/ (.-width canvas) visible-seconds)))
         rows (.-height canvas)
-        key [(samples/chunks manual-context)columns-per-second rows]]
-    (when-not (= key (:key @cache))
-      (reset! cache {:key key :columns-per-second columns-per-second :rows rows :tiles (js/Map.)}))
-    @cache))
+        key [columns-per-second rows]
+        version (:version cache)]
+    (when-not (= key (:key @view))
+      (reset! view {:key key :columns-per-second columns-per-second :rows rows :tiles (js/Map.)}))
+    (when-not (= version (:version @view))
+      (.forEach (:tiles @view) #(.fill (:ready %) 0))
+      (swap! view assoc :version version))
+    @view))
 
 (defn- fit [canvas]
   (let [width (Math/round (* js/devicePixelRatio (.-clientWidth canvas)))
@@ -99,11 +106,11 @@
             (range 1 end))
       0))
 
-(defn- draw-playhead [ctx position center height]
+(defn- draw-playhead [ctx cache position center height]
   (let [scale js/devicePixelRatio
-        rate (:rate @manual-context)
+        rate (:rate cache)
         size (Math/round (* rate wave-seconds))
-        samples (samples/mix (samples/read-all manual-context (-(Math/round (* rate position)) size) (* 2 size)))
+        samples (chunks/mix (chunks/read cache (-(Math/round (* rate position)) size) (* 2 size)))
         start (rising-edge samples size)]
     (.beginPath ctx)
     (dotimes [y (inc height)]
@@ -116,7 +123,7 @@
       (set! (.-lineWidth ctx) (* width scale))
       (.stroke ctx))))
 
-(defn- draw [canvas {:keys [tiles columns-per-second]} position]
+(defn- draw [canvas {:keys [tiles columns-per-second]} cache position]
   (let [ctx (.getContext canvas "2d")
         width (.-width canvas)
         height (.-height canvas)
@@ -126,7 +133,7 @@
     (doseq [index (range (Math/floor (- position half)) (+ position half 1))]
       (when-let [tile (.get tiles index)]
         (.drawImage ctx (:canvas tile) (->x index) 0)))
-    (draw-playhead ctx position (->x position) height)))
+    (draw-playhead ctx cache position (->x position) height)))
 
 (defn- drag-to [{:keys [position from] :as drag} e]
   (let [width (.. e -currentTarget -clientWidth)
@@ -139,7 +146,7 @@
 
 (defn spectrogram []
   (let [drag (atom nil)
-        cache (atom nil)
+        view (atom nil)
         attach (fn [canvas]
                  (let [frame (atom nil)
                        tick (fn tick []
@@ -147,9 +154,10 @@
                               (fit canvas)
                               (when @drag (follow @drag))
                               (let [position (synth/position manual-context)
-                                    cache (current-cache cache canvas)]
-                                (fill cache position)
-                                (draw canvas cache position)))]
+                                    cache (:cache @manual-context)
+                                    view (current-view view canvas cache)]
+                                (fill view cache position)
+                                (draw canvas view cache position)))]
                    (tick)
                    #(js/cancelAnimationFrame @frame)))
         start (fn [e]
