@@ -1,5 +1,7 @@
 (ns mug.worker
-  (:require [mug.domain.samples :as samples]
+  (:require [cljs.reader :as reader]
+            [mug.domain.params :as params]
+            [mug.domain.samples :as samples]
             [mug.domain.stdlib :as std]
             [mug.eval :as eval]
             [mug.gen :as gen]
@@ -13,7 +15,7 @@
   ([message] (reply message []))
   ([message transfer] (js/self.postMessage (clj->js message) (into-array transfer))))
 
-(defn- run-source [{:keys [version rate source]}]
+(defn- run-source [{:keys [version rate source values]}]
   (let [previous-rate @std/rate
         ready #(reply (merge {:type "ready" :version version :rate rate} %))]
     (js/Promise.
@@ -22,9 +24,11 @@
          (resolve)
          (do
            (reset! std/rate rate)
+           (params/reset (reader/read-string values))
            (@evaluate source
                       (fn [warning]
-                        (ready {:warning (or warning (samples/gen-error @gen/current))})
+                        (ready {:warning (or warning (samples/gen-error @gen/current))
+                                :params (pr-str @params/declared)})
                         (resolve))
                       (fn [failure]
                         (reset! std/rate previous-rate)

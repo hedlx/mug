@@ -3,6 +3,8 @@
 
 (rf/reg-sub ::loading? :-> :loading?)
 (rf/reg-sub ::symphony :-> :symphony)
+(rf/reg-sub ::injected :-> :injected)
+(rf/reg-sub ::params :-> :params)
 (rf/reg-sub ::error :-> :error)
 (rf/reg-sub ::rate :-> :rate)
 (rf/reg-sub ::volume :-> :volume)

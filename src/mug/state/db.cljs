@@ -9,6 +9,10 @@
 (def initial
   {:loading? true
    :symphony ""
+   :draft ""
+   :injected nil
+   :params []
+   :overrides {}
    :error nil
    :rate default-rate
    :volume 1

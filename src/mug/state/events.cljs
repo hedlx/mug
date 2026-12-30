@@ -1,17 +1,21 @@
 (ns mug.state.events
   (:require [re-frame.core :as rf]
+            [mug.domain.params :as params]
             [mug.state.db :as db]
             [mug.state.effects :as fx]))
 
-(defn- evaluate [source rate]
-  [::fx/evaluate {:source source
-                  :rate rate
-                  :on-success [::evaluated source]
-                  :on-failure [::evaluation-failed]}])
+(defn- evaluate
+  ([source rate] (evaluate source rate {}))
+  ([source rate values]
+   [::fx/evaluate {:source source
+                   :rate rate
+                   :values values
+                   :on-success [::evaluated source]
+                   :on-failure [::evaluation-failed]}]))
 
 (defn- open-track [db {:keys [symphony rate]} shared?]
   (let [rate (db/valid-rate rate)]
-    {:db (assoc db :loading? false :symphony symphony :rate rate :shared? shared?)
+    {:db (assoc db :loading? false :symphony symphony :draft symphony :rate rate :shared? shared?)
      :fx [(evaluate symphony rate)]}))
 
 (rf/reg-event-fx
@@ -45,16 +49,51 @@
 (rf/reg-event-fx
  ::edit
  (fn [{:keys [db]} [_ source]]
-   {:fx [(evaluate source (:rate db))]}))
+   {:db (assoc db :draft source)
+    :fx [(evaluate source (:rate db))]}))
 
 (rf/reg-event-fx
  ::evaluated
- (fn [{{:keys [shared? symphony rate] :as db} :db} [_ source warning]]
+ (fn [{{:keys [shared? symphony rate] :as db} :db} [_ source warning params]]
    (if (and shared? (= source symphony))
-     {:db (assoc db :error warning)}
-     {:db (assoc db :symphony source :shared? false :error warning)
+     {:db (assoc db :error warning :params params)}
+     {:db (assoc db :symphony source :shared? false :error warning :params params)
       :fx [[::fx/save {:symphony source :rate rate}]
            (when shared? [::fx/clear-link])]})))
+
+(defn- override [db name value]
+  (-> db
+      (assoc-in [:overrides name] value)
+      (update :params (partial mapv #(cond-> % (= name (:name %)) (assoc :value value))))))
+
+(defn- commit [{:keys [shared? draft rate overrides] :as db}]
+  (let [source (->> (:params db)
+                    (filter #(contains? overrides (:name %)))
+                    (sort-by (comp (juxt :line :column) :span) #(compare %2 %1))
+                    (reduce #(or (params/rewrite %1 %2 (get overrides (:name %2))) %1) draft))
+        db (assoc db :overrides {})]
+    (if (= source draft)
+      {:db db}
+      {:db (assoc db :draft source :injected source :shared? false)
+       :fx [(evaluate source rate)
+            (when shared? [::fx/clear-link])]})))
+
+(rf/reg-event-fx
+ ::preview-param
+ (fn [{{:keys [draft rate] :as db} :db} [_ name value]]
+   (let [db (override db name value)]
+     {:db db
+      :fx [(evaluate draft rate (:overrides db))]})))
+
+(rf/reg-event-fx
+ ::commit-params
+ (fn [{:keys [db]} _]
+   (commit db)))
+
+(rf/reg-event-fx
+ ::set-param
+ (fn [{:keys [db]} [_ name value]]
+   (commit (override db name value))))
 
 (rf/reg-event-db ::evaluation-failed (fn [db [_ error]] (assoc db :error error)))
 

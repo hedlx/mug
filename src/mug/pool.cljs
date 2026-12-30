@@ -128,5 +128,5 @@
       ((:on-live callbacks) (:live @state))
       (js/setInterval #(dispatch! [:tick ((:position @hooks))]) tick-ms))))
 
-(defn evaluate [source rate reply]
-  (dispatch! [:evaluate {:type "source" :source source :rate rate :bootstrap (url bootstrap-path)} reply]))
+(defn evaluate [source rate values reply]
+  (dispatch! [:evaluate {:type "source" :source source :rate rate :values (pr-str values) :bootstrap (url bootstrap-path)} reply]))

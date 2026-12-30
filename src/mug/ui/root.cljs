@@ -3,6 +3,7 @@
             [mug.state.subs :as subs]
             [mug.ui.editor :refer [editor]]
             [mug.ui.icons :as icons]
+            [mug.ui.params :refer [params]]
             [mug.ui.sidebar :refer [sidebar]]
             [mug.ui.spectrogram :refer [spectrogram]]))
 
@@ -21,7 +22,8 @@
    [:div {:class "flex-auto flex flex-column overflow-hidden"}
     [spectrogram]
     [:div {:class "flex-auto flex overflow-hidden"}
-     [editor]]
+     [editor]
+     [params]]
     [error-message]]])
 
 (defn root []

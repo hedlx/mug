@@ -13,3 +13,8 @@
 (defmacro defsig [name & body]
   (let [foo (cons 'fn body)]
     `(def ~name (signal-form ~foo))))
+
+(defmacro defparam [name value & {:as opts}]
+  (when-not (or (number? value) (boolean? value) (keyword? value) (string? value))
+    (throw (ex-info (str "defparam " name ": value must be a literal") {})))
+  `(def ~name (mug.domain.params/declare! '~name ~value ~opts ~(select-keys (meta &form) [:line :column]))))

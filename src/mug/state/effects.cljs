@@ -1,5 +1,6 @@
 (ns mug.state.effects
-  (:require [re-frame.core :as rf]
+  (:require [cljs.reader :as reader]
+            [re-frame.core :as rf]
             [mug.context :refer [manual-context]]
             [mug.domain.synth :as synth]
             [mug.media-session :as sess]
@@ -14,11 +15,14 @@
 
 (rf/reg-fx
  ::evaluate
- (fn [{:keys [source rate on-success on-failure]}]
+ (fn [{:keys [source rate values on-success on-failure]}]
    (pool/evaluate source
                   rate
-                  (fn [{:keys [warning failure]}]
-                    (rf/dispatch (if failure (conj on-failure failure) (conj on-success warning)))))))
+                  values
+                  (fn [{:keys [warning failure params]}]
+                    (rf/dispatch (if failure
+                                   (conj on-failure failure)
+                                   (conj on-success warning (reader/read-string params))))))))
 
 (rf/reg-fx
  ::play

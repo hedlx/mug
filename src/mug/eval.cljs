@@ -5,13 +5,14 @@
   (str
    '(ns mug.player
       (:require [mug.gen]
+                [mug.domain.params]
                 [mug.domain.stdlib :as std]
                 [mug.domain.stdlibm])
-      (:require-macros [mug.domain.stdlibm :refer [defsig]]))))
+      (:require-macros [mug.domain.stdlibm :refer [defsig defparam]]))))
 
 (def footer
   (str '(when-not (nil? (resolve 'gen))
           (reset! mug.gen/current gen))))
 
 (defn build [boot path]
-  (eval-core/build-eval boot header footer path))
+  (eval-core/build-eval boot 'mug.player header footer path))
