@@ -4,7 +4,7 @@
 
 (def worker-url "js/worker/worker.js")
 (def bootstrap-path "js/bootstrap")
-(def reach (Math/ceil (/ 6 chunks/chunk-seconds)))
+(def reach (Math/ceil (/ 15 chunks/chunk-seconds)))
 (def swap-seconds 1)
 (def tick-ms 50)
 (def max-workers 4)

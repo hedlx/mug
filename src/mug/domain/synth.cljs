@@ -1,5 +1,6 @@
 (ns mug.domain.synth
-  (:require [mug.domain.render :refer [render]]))
+  (:require [mug.domain.clock :as clock]
+            [mug.domain.render :refer [render]]))
 
 (defn make-audio-ctx []
   (let [ctx (if js/window.AudioContext.
@@ -34,29 +35,33 @@
     (swap! ctx assoc :offset end)
     (send-proc node (render cache (/ offset sample-rate) (/ end sample-rate) buffer-size))))
 
-(defn- rendered-position [ctx]
-  (let [{:keys [position anchor] audio-ctx :ctx} @ctx]
-    (+ position (- (.-currentTime audio-ctx) anchor))))
+(defn- audio-time
+  ([ctx] (audio-time ctx (js/performance.now)))
+  ([ctx ms]
+   (let [audio (.-currentTime (:ctx @ctx))]
+     (-> (swap! ctx update :clock clock/advance audio (/ ms 1000)) :clock :time))))
 
-(defn position [ctx]
-  (let [{:keys [position anchor]} @ctx]
-    (if anchor
-      (rendered-position ctx)
-      position)))
+(defn position
+  ([ctx] (position ctx (js/performance.now)))
+  ([ctx ms]
+   (let [{:keys [position anchor]} @ctx]
+     (if anchor
+       (+ position (- (audio-time ctx ms) anchor))
+       position))))
 
 (defn- run-from [ctx seconds]
-  (swap! ctx assoc :position seconds :anchor (.-currentTime (:ctx @ctx))))
+  (swap! ctx assoc :position seconds :anchor (audio-time ctx)))
 
 (def max-drift 0.1)
 (defn- sync-position [ctx]
   (let [{:keys [offset buffer-size] audio-ctx :ctx} @ctx
         actual (/ (- offset (/ buffer-size 2)) (.-sampleRate audio-ctx))]
-    (when (> (Math/abs (- actual (rendered-position ctx))) max-drift)
+    (when (> (Math/abs (- actual (position ctx))) max-drift)
       (run-from ctx actual))))
 
 (defn- stale-request? [ctx]
   (let [{:keys [started buffer-size] audio-ctx :ctx} @ctx]
-    (< (- (.-currentTime audio-ctx) started)
+    (< (- (audio-time ctx) started)
        (/ buffer-size 4 (.-sampleRate audio-ctx)))))
 
 (defn- on-req [ctx]

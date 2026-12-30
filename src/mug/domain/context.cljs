@@ -1,4 +1,5 @@
-(ns mug.domain.context)
+(ns mug.domain.context
+  (:require [mug.domain.clock :as clock]))
 
 (defn empty-audio-context []
   (atom {:ctx nil
@@ -8,4 +9,5 @@
          :anchor nil
          :node nil
          :gain nil
+         :clock clock/initial
          :volume 1}))
