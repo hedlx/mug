@@ -121,3 +121,37 @@
         cums (vec (reductions + 0 (map #(* % len) freqs)))]
     (partial seq$ len freqs cums (peek cums) osc args)))
 
+(defn- gate-on? [x] (and x (not= x 0)))
+(defn- gate-edges [len on? width t]
+  (let [n (count on?)
+        i (Math/floor (/ t len))
+        k (some #(when (on? (mod % n)) %) (range i (max -1 (- i n)) -1))]
+    (when k [(* k len) (* (+ k width) len)])))
+(defn- gate$ [edges fnt]
+  (let [t (norm (unwrap fnt))
+        [_ off] (edges t)]
+    (if (and off (< t off)) 1 0)))
+#_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
+(defn gate
+  ([len pattern width]
+   (let [edges (partial gate-edges len (mapv gate-on? pattern) width)]
+     (with-meta (partial gate$ edges) {:edges edges})))
+  ([len pattern] (gate len pattern 0.5)))
+
+(defn- attack-decay [a d s l0 x]
+  (cond (< x a) (+ l0 (* (- 1 l0) (/ x a)))
+        (< x (+ a d)) (- 1 (* (- 1 s) (/ (- x a) d)))
+        :else s))
+(defn- adsr-level [edges a d s r depth t]
+  (if-let [[on off] (when (pos? depth) (edges t))]
+    (let [l0 (adsr-level edges a d s r (dec depth) (- on 1e-9))]
+      (if (< t off)
+        (attack-decay a d s l0 (- t on))
+        (* (attack-decay a d s l0 (- off on)) (if (pos? r) (max 0 (- 1 (/ (- t off) r))) 0))))
+    0))
+#_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
+(defsig adsr [a d s r gate]
+  (let [edges (:edges (meta gate))]
+    (when-not edges (throw (ex-info "adsr: gate must be made by gate" {})))
+    #(adsr-level edges a d s r 16 (norm (unwrap %)))))
+
