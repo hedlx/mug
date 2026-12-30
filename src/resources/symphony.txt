@@ -23,21 +23,21 @@
                      (>> x 16)))
        (bit-and (>> x 11) 7)))
 
-;; (def gen (comp std/byte->signal c-2 std/unwrap))
+;; (def gen (comp s/byte->signal c-2 s/unwrap))
 
 
 ;; Or use μG as synthesizer with stdlib help.
 ;; https://github.com/hedlx/mug/blob/master/src/mug/domain/stdlib.cljs
 (defsig supersaw [freq]
-    (std/add #(-> % (std/saw (- freq 1)) (std/gain 0.2))
-             #(-> % (std/saw freq)       (std/gain 0.2))
-             #(-> % (std/saw (+ freq 1)) (std/gain 0.2))
-             #(-> % (std/saw (/ freq 2)) (std/gain 0.3))))
+    (s/add #(-> % (s/saw (- freq 1)) (s/gain 0.2))
+           #(-> % (s/saw freq)       (s/gain 0.2))
+           #(-> % (s/saw (+ freq 1)) (s/gain 0.2))
+           #(-> % (s/saw (/ freq 2)) (s/gain 0.3))))
 
 (defsig low-wob [freq]
-    (std/add
-        #(let [g (-> % (std/sine (+ freq 1)) (/ 2))
-               shift (-> % (std/sine (+ (* freq 2) 1)))]
-            (-> % (std/sine freq shift) (std/gain g)))))
+    (s/add
+        #(let [g (-> % (s/sine (+ freq 1)) (/ 2))
+               shift (-> % (s/sine (+ (* freq 2) 1)))]
+            (-> % (s/sine freq shift) (s/gain g)))))
 
 (def gen (low-wob 32))
