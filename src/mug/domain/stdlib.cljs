@@ -79,6 +79,13 @@
   ([value level] (if (fn? value) #(* level (value %)) (* level value)))
   ([level] #(* level %)))
 
+(defn- tanh$ [drive input fnt]
+  (Math/tanh (* (if (fn? drive) (drive fnt) drive) (input fnt))))
+#_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
+(defsig tanh
+  ([drive input] (if (fn? input) (partial tanh$ drive input) (Math/tanh (* drive input))))
+  ([input] (tanh 1 input)))
+
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
 (defsig add [& opts]
   (fn [fnt] (->> opts (map #(% fnt)) (reduce +))))
