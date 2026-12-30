@@ -4,7 +4,6 @@ set -e
 rm -rf prod/
 mkdir -p prod/js
 
-cp -r resources/public/worklet prod
 cp -r resources/public/assets prod
 
 pnpm prod
@@ -16,9 +15,9 @@ hashed() {
     echo $2.${sha}.$3
 }
 
-worklet=`hashed worklet buffered js`
-grep -q worklet/buffered.js prod/js/app.js
-sed -i "s|worklet/buffered.js|worklet/${worklet}|" prod/js/app.js
+worklet=`hashed js/worklet worklet js`
+grep -q js/worklet/worklet.js prod/js/app.js
+sed -i "s|js/worklet/worklet.js|js/worklet/${worklet}|" prod/js/app.js
 
 worker=`hashed js/worker worker js`
 grep -q js/worker/worker.js prod/js/app.js

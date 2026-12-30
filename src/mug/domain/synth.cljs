@@ -6,7 +6,7 @@
   (let [ctx (if js/window.AudioContext.
               (js/window.AudioContext.)
               (js/window.webkitAudioContext.))]
-    (.then (-> ctx (.-audioWorklet) (.addModule "worklet/buffered.js")) (fn [] ctx))))
+    (.then (-> ctx (.-audioWorklet) (.addModule "js/worklet/worklet.js")) (fn [] ctx))))
 
 (defn- gain-of [volume]
   (* volume volume))

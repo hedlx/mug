@@ -11,6 +11,10 @@
            :asset-path "js/worker"
            :modules {:worker {:init-fn mug.worker/init! :web-worker true}}
            :release {:compiler-options {:optimizations :simple :output-wrapper false}}}
+  :worklet {:target :esm
+            :runtime :custom
+            :output-dir "resources/public/js/worklet"
+            :modules {:worklet {:init-fn mug.worklet/init!}}}
   :cli {:target :node-script
         :output-to "out/cli/render.js"
         :output-dir "out/cli/runtime"
