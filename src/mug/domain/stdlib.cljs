@@ -17,28 +17,29 @@
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
 (defn midi [n] (* 440 (Math/pow 2 (/ (- n 69) 12))))
 
-(defn- sine$ [freq shift fnt] 
+(defn- value [x fnt] (if (fn? x) (x fnt) x))
+(defn- cycles [freq shift fnt]
+  (+ (* (norm (unwrap fnt)) freq) (/ (value shift fnt) (* 2 Math/PI))))
+
+(defn- sine$ [freq shift fnt]
   (let [nt (norm (unwrap fnt))]
-    (Math/sin (+ (* 2 Math/PI nt freq) shift))))
+    (Math/sin (+ (* 2 Math/PI nt freq) (value shift fnt)))))
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
 (defsig sine
   ([freq shift] (partial sine$ freq shift))
   ([freq] (sine freq 0)))
 
 (defn- saw$ [freq shift fnt]
-  (let [nt (norm (+ (unwrap fnt) shift))
-        trunc (Math/trunc (+ 0.5 (* nt freq)))]
-    (-> nt (* freq) (- trunc) (* 2))))
+  (let [c (cycles freq shift fnt)]
+    (-> c (- (Math/trunc (+ 0.5 c))) (* 2))))
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
 (defsig saw
   ([freq shift] (partial saw$ freq shift))
   ([freq] (saw freq 0)))
 
 (defn- pulse$ [freq width shift fnt]
-  (let [nt (norm (+ (unwrap fnt) shift))
-        phase (- (* nt freq) (Math/floor (* nt freq)))
-        w (if (fn? width) (width fnt) width)]
-    (if (< phase w) 1 -1)))
+  (let [c (cycles freq shift fnt)]
+    (if (< (- c (Math/floor c)) (value width fnt)) 1 -1)))
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
 (defsig pulse
   ([freq width shift] (partial pulse$ freq width shift))
@@ -50,8 +51,7 @@
   ([freq] (square freq 0)))
 
 (defn- triangle$ [freq shift fnt]
-  (let [nt (norm (+ (unwrap fnt) shift))
-        phase (+ (* nt freq) 0.25)]
+  (let [phase (+ (cycles freq shift fnt) 0.25)]
     (- 1 (* 4 (Math/abs (- phase (Math/floor phase) 0.5))))))
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
 (defsig triangle
