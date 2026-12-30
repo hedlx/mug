@@ -48,6 +48,15 @@
   ([freq shift] (pulse freq 0.5 shift))
   ([freq] (square freq 0)))
 
+(defn- triangle$ [freq shift fnt]
+  (let [nt (norm (+ (unwrap fnt) shift))
+        phase (+ (* nt freq) 0.25)]
+    (- 1 (* 4 (Math/abs (- phase (Math/floor phase) 0.5))))))
+#_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
+(defsig triangle
+  ([freq shift] (partial triangle$ freq shift))
+  ([freq] (triangle freq 0)))
+
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
 (defsig gain
   ([value level] (if (fn? value) #(* level (value %)) (* level value)))
