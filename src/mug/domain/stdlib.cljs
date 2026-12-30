@@ -122,9 +122,11 @@
       (let [cycles (+ (* loop total) (cums i) (* f (- t (* len (+ (* loop n) i)))))]
         (apply osc (with-meta (fn [] (* (/ cycles f) @rate)) {:fnt true}) f args))
       0)))
+(defn- hold [pattern]
+  (rest (reductions #(if (some? %2) %2 %1) (last (filter some? pattern)) pattern)))
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
 (defn seq [len pattern osc & args]
-  (let [freqs (mapv #(or % 0) pattern)
+  (let [freqs (mapv #(or % 0) (hold pattern))
         cums (vec (reductions + 0 (map #(* % len) freqs)))]
     (partial seq$ len freqs cums (peek cums) osc args)))
 
