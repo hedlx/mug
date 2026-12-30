@@ -39,9 +39,9 @@
     (+ position (- (.-currentTime audio-ctx) anchor))))
 
 (defn position [ctx]
-  (let [{:keys [position anchor started-from] audio-ctx :ctx} @ctx]
+  (let [{:keys [position anchor]} @ctx]
     (if anchor
-      (max started-from (- (rendered-position ctx) (or (.-outputLatency audio-ctx) 0)))
+      (rendered-position ctx)
       position)))
 
 (defn- run-from [ctx seconds]
@@ -87,7 +87,7 @@
     (swap! ctx assoc :offset (Math/round (* position (.-sampleRate audio-ctx))))
     (send-next ctx)
     (run-from ctx position)
-    (swap! ctx assoc :started (:anchor @ctx) :started-from position)))
+    (swap! ctx assoc :started (:anchor @ctx))))
 
 (def volume-smoothing 0.01)
 (defn set-volume [ctx volume]
