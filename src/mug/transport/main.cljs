@@ -6,9 +6,11 @@
 (def resampler-url "js/resampler/resampler.js")
 (def speaker-url "js/speaker/speaker.js")
 
+(def sample-rate 44100)
+
 (defn- create-audio-ctx []
   (if js/window.AudioContext.
-    (js/window.AudioContext.)
+    (js/window.AudioContext. #js {:sampleRate sample-rate})
     (js/window.webkitAudioContext.)))
 
 (defn- audio-ctx [ctx]

@@ -1,9 +1,9 @@
 (ns mug.state.db)
 
-(def rates [8000 11025 16000 22050 32000 44100 48000])
+(def rates [8000 11025 16000 22050 32000 44100])
 (def default-rate 8000)
 
-(def native-fallback-rate 48000)
+(def native-fallback-rate 44100)
 
 (defn valid-rate [rate]
   (or (some #{rate} rates) default-rate))
