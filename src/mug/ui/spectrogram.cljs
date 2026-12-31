@@ -61,10 +61,15 @@
         center (Math/floor (* position columns-per-second))
         reach (+ (/ width 2) (* columns-per-second fill-margin-seconds))]
     (loop [distance 0]
-      (when (and (<= distance reach) (< (js/performance.now) deadline))
-        (fill-column! view cache (+ center distance))
-        (fill-column! view cache (- center distance))
-        (recur (inc distance))))))
+      (cond
+        (> distance reach) true
+        (< (js/performance.now) deadline) (do (fill-column! view cache (+ center distance))
+                                              (fill-column! view cache (- center distance))
+                                              (recur (inc distance)))
+        :else false))))
+
+(defn- unchanged? [drawn cache frame]
+  (and (identical? cache (:cache drawn)) (= frame (:frame drawn))))
 
 (defn- make-view [columns-per-second rows]
   (let [image (js/ImageData. 1 rows)]
@@ -146,6 +151,7 @@
         attach (fn [canvas]
                  (let [frame (atom nil)
                        previous (atom nil)
+                       drawn (atom nil)
                        tick (fn tick [time]
                               (reset! frame (js/requestAnimationFrame tick))
                               (fit canvas)
@@ -154,9 +160,12 @@
                               (reset! previous time)
                               (let [position (synth/position manual-context time)
                                     cache (:cache @manual-context)
-                                    view (current-view view canvas cache)]
-                                (fill! view (.-width canvas) cache position)
-                                (draw! canvas view cache position)))]
+                                    view (current-view view canvas cache)
+                                    width (.-width canvas)
+                                    state [width (.-height canvas) position (:key view)]]
+                                (when-not (unchanged? @drawn cache state)
+                                  (reset! drawn (when (fill! view width cache position) {:cache cache :frame state}))
+                                  (draw! canvas view cache position))))]
                    (tick (js/performance.now))
                    #(js/cancelAnimationFrame @frame)))
         start (fn [e]
