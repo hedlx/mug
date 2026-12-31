@@ -13,18 +13,22 @@
 
 (defn- playback []
   (let [playing? @(rf/subscribe [::subs/playing?])]
-    [:div {:class "pa3 bb-ns b--dark-gray"}
+    [:div {:class "pa3 bb b--dark-gray flex"}
      [:button {:class (str button-class
                            (if playing?
                              "pointer bg-light-gray near-black b--light-gray"
                              "pointer bg-transparent light-gray b--gray hover-bg-dark-gray"))
                :on-click #(rf/dispatch [(if playing? ::events/stop ::events/play)])}
       (if playing? [icons/stop] [icons/play])
-      (if playing? "stop" "play")]]))
+      (if playing? "stop" "play")]
+     [:button {:class "flex-none ml2 pa3 flex items-center ba br0 pointer bg-transparent light-gray b--gray hover-bg-dark-gray"
+               :aria-label "rewind"
+               :on-click #(rf/dispatch [::events/rewind])}
+      [icons/rewind]]]))
 
 (defn- sample-rate []
   (let [native @(rf/subscribe [::subs/native-rate])]
-    [:label {:class "db pa3 bb-ns b--dark-gray code f6"}
+    [:label {:class "db pa3 bb b--dark-gray code f6"}
      "sample rate"
      [:select {:class "db w-100 mt2 pa2 code f5 ba br0 b--gray bg-near-black light-gray pointer"
                :value @(rf/subscribe [::subs/rate])
@@ -34,7 +38,7 @@
 
 (defn- volume []
   (let [value @(rf/subscribe [::subs/volume])]
-    [:label {:class "db pa3 bb-ns b--dark-gray code f6"}
+    [:label {:class "db pa3 bb b--dark-gray code f6"}
      (str "volume " (Math/round (* 100 value)) "%")
      [:input {:class "db w-100 mt2 pointer"
               :style {:accent-color "#cccccc"}
@@ -44,7 +48,7 @@
 
 (defn- share []
   (let [state @(rf/subscribe [::subs/share])]
-    [:div {:class "pa3 bt-ns b--dark-gray" :style {:margin-top "auto"}}
+    [:div {:class "pa3 bt b--dark-gray" :style {:margin-top "auto"}}
      [:button {:class (str button-class "bg-transparent "
                            (case state
                              :copied "pointer green b--green"
@@ -61,10 +65,11 @@
         :loading "Sharing"
         "Share")]]))
 
-(defn sidebar []
-  [:div {:class "w-100 w5-ns flex-none flex flex-column bb bb-0-ns br-ns b--dark-gray"}
+(defn sidebar [class & children]
+  [:div {:class (str class " flex-none flex flex-column br b--dark-gray")}
    [logo]
    [playback]
    [volume]
    [sample-rate]
+   (into [:<>] children)
    [share]])

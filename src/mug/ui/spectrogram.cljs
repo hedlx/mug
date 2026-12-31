@@ -5,36 +5,44 @@
             [mug.ui.spectrogram.tiles :as tiles]))
 
 (def pixels-per-second 135)
-(def edge-fade "linear-gradient(to right, transparent, black 2.5%, black 97.5%, transparent)")
+(defn- edge-fade [vertical?]
+  (str "linear-gradient(to " (if vertical? "bottom" "right") ", transparent, black 2.5%, black 97.5%, transparent)"))
 
-(defn- drawn? [{:keys [drawn]} cache width position]
+(defn- extent [canvas vertical?]
+  (if vertical?
+    [(.-height canvas) (.-width canvas)]
+    [(.-width canvas) (.-height canvas)]))
+
+(defn- pointer [vertical? e]
+  (if vertical? (.-clientY e) (.-clientX e)))
+
+(defn- drawn? [{:keys [drawn]} cache length position]
   (and (identical? cache (:cache drawn))
-       (= width (:width drawn))
+       (= length (:length drawn))
        (= position (:position drawn))))
 
-(defn- render! [canvas {:keys [ctx]} state ms]
+(defn- render! [canvas {:keys [ctx vertical?]} state ms]
   (let [position (transport/position ctx ms)
         cache (:cache @ctx)
-        width (.-width canvas)]
+        [length] (extent canvas vertical?)]
     (when (tiles/stale? (:view @state) cache)
       (swap! state update :view tiles/invalidate! cache))
-    (when-not (drawn? @state cache width position)
+    (when-not (drawn? @state cache length position)
       (let [{:keys [view]} @state]
-        (swap! state assoc :drawn {:cache cache :width width :position position})
-        (tiles/fill! view width cache position)
-        (paint/draw! canvas view cache position)))))
+        (swap! state assoc :drawn {:cache cache :length length :position position})
+        (tiles/fill! view length cache position)
+        (paint/draw! canvas vertical? view cache position)))))
 
-(defn- resize! [canvas {:keys [on-view on-visible] :as props} state]
-  (let [scale js/devicePixelRatio
-        width (Math/round (* scale (.-clientWidth canvas)))
-        height (max 1 (Math/round (* scale (.-clientHeight canvas))))
-        view (tiles/make-view (Math/round (* pixels-per-second scale)) height)]
-    (set! (.-width canvas) width)
-    (set! (.-height canvas) height)
+(defn- resize! [canvas {:keys [on-view on-visible vertical?] :as props} state]
+  (let [scale js/devicePixelRatio]
+    (set! (.-width canvas) (max 1 (Math/round (* scale (.-clientWidth canvas)))))
+    (set! (.-height canvas) (max 1 (Math/round (* scale (.-clientHeight canvas))))))
+  (let [[length across] (extent canvas vertical?)
+        view (tiles/make-view (Math/round (* pixels-per-second js/devicePixelRatio)) across)]
     (when-not (= (:key view) (get-in @state [:view :key]))
       (swap! state assoc :view view)
       (on-view (:key view)))
-    (on-visible (tiles/visible-seconds (:view @state) width))
+    (on-visible (tiles/visible-seconds (:view @state) length))
     (swap! state assoc :drawn nil)
     (render! canvas props state (js/performance.now))))
 
@@ -72,29 +80,31 @@
           (transport/release ctx (:target drag)))
         (reset! state {})))))
 
-(defn- drag-to [{:keys [position from] :as drag} columns-per-second e]
-  (let [seconds (/ (* js/devicePixelRatio (- (.-clientX e) from)) columns-per-second)]
+(defn- drag-to [{:keys [position from] :as drag} columns-per-second at]
+  (let [seconds (/ (* js/devicePixelRatio (- at from)) columns-per-second)]
     (assoc drag :target (max 0 (- position seconds)))))
 
-(defn spectrogram [{:keys [ctx] :as props}]
+(defn spectrogram [{:keys [ctx vertical?] :as props}]
   (let [state (atom {})
         attach #(attach! % props state)
         start (fn [e]
                 (.setPointerCapture (.-currentTarget e) (.-pointerId e))
                 (transport/grab ctx)
                 (let [position (transport/position ctx)]
-                  (swap! state assoc :drag {:from (.-clientX e) :position position :target position})))
+                  (swap! state assoc :drag {:from (pointer vertical? e) :position position :target position})))
         move (fn [e]
                (when (:drag @state)
-                 (swap! state update :drag drag-to (get-in @state [:view :columns-per-second]) e)))
+                 (swap! state update :drag drag-to (get-in @state [:view :columns-per-second]) (pointer vertical? e))))
         end (fn [_]
               (when-let [{:keys [target]} (:drag @state)]
                 (transport/release ctx target)
                 (swap! state dissoc :drag)))]
     (fn []
-      [:div {:class "flex-none bb b--dark-gray" :style {:height header-height}}
+      [:div (if vertical?
+              {:class "flex-auto overflow-hidden"}
+              {:class "flex-none bb b--dark-gray" :style {:height header-height}})
        [:canvas {:class "db w-100 h-100"
-                 :style {:cursor "grab" :touch-action "none" :mask-image edge-fade}
+                 :style {:cursor "grab" :touch-action "none" :mask-image (edge-fade vertical?)}
                  :on-pointer-down start
                  :on-pointer-move move
                  :on-pointer-up end

@@ -111,6 +111,11 @@
 (rf/reg-event-db ::playing (fn [db _] (assoc db :playing? true)))
 
 (rf/reg-event-fx
+ ::rewind
+ (fn [_ _]
+   {:fx [[::fx/rewind]]}))
+
+(rf/reg-event-fx
  ::stop
  (fn [{:keys [db]} _]
    {:db (assoc db :playing? false)
@@ -138,3 +143,5 @@
     :fx [[::fx/prompt ["Copy this link" link]]]}))
 
 (rf/reg-event-db ::share-idle (fn [db _] (assoc db :share :idle)))
+
+(rf/reg-event-db ::set-mobile (fn [db [_ mobile?]] (assoc db :mobile? mobile?)))

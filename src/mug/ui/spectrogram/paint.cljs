@@ -29,13 +29,17 @@
       (set! (.-lineWidth ctx) (* width scale))
       (.stroke ctx))))
 
-(defn draw! [canvas {:keys [tiles columns-per-second]} cache position]
+(defn draw! [canvas vertical? {:keys [tiles columns-per-second]} cache position]
   (let [ctx (.getContext canvas "2d")
-        width (.-width canvas)
-        height (.-height canvas)
+        [width height] (if vertical?
+                         [(.-height canvas) (.-width canvas)]
+                         [(.-width canvas) (.-height canvas)])
         half (/ width columns-per-second 2)
         ->x #(Math/round (+ (/ width 2) (* columns-per-second (- % position))))]
-    (.clearRect ctx 0 0 width height)
+    (.setTransform ctx 1 0 0 1 0 0)
+    (.clearRect ctx 0 0 (.-width canvas) (.-height canvas))
+    (when vertical?
+      (.setTransform ctx 0 1 -1 0 (.-width canvas) 0))
     (doseq [index (range (Math/floor (- position half)) (+ position half 1))]
       (when-let [tile (.get tiles index)]
         (tiles/touch! tiles index tile)

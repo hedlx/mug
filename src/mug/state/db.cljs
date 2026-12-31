@@ -25,4 +25,5 @@
    :volume 1
    :playing? false
    :shared? false
-   :share :idle})
+   :share :idle
+   :mobile? false})

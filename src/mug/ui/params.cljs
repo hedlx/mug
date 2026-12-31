@@ -57,9 +57,12 @@
     :select [select param]
     [:div {:class "pa3 bb b--dark-gray code f6 light-red"} (str (:name param) ": unknown type " type)]))
 
+(defn controls []
+  (into [:<>]
+        (for [{:keys [name] :as param} @(rf/subscribe [::subs/params])]
+          ^{:key name} [control param])))
+
 (defn params []
-  (let [params @(rf/subscribe [::subs/params])]
-    (when (seq params)
-      [:div {:class "dn flex-ns w5-ns flex-none flex-column bl-ns b--dark-gray overflow-y-auto"}
-       (for [{:keys [name] :as param} params]
-         ^{:key name} [control param])])))
+  (when (seq @(rf/subscribe [::subs/params]))
+    [:div {:class "flex w5 flex-none flex-column bl b--dark-gray overflow-y-auto"}
+     [controls]]))

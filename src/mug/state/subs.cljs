@@ -11,3 +11,4 @@
 (rf/reg-sub ::volume :-> :volume)
 (rf/reg-sub ::playing? :-> :playing?)
 (rf/reg-sub ::share :-> :share)
+(rf/reg-sub ::mobile? :-> :mobile?)

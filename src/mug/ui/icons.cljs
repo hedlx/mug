@@ -8,6 +8,11 @@
   [:svg {:class "mr3" :width 12 :height 12 :view-box "0 0 12 12" :fill "currentColor" :aria-hidden true}
    [:rect {:width 12 :height 12}]])
 
+(defn rewind []
+  [:svg {:width 12 :height 12 :view-box "0 0 12 12" :fill "currentColor" :aria-hidden true}
+   [:rect {:width 2 :height 12}]
+   [:path {:d "M12 0 L2 6 L12 12 Z"}]])
+
 (defn- outline [& content]
   (into [:svg {:class "mr3" :width 14 :height 14 :view-box "0 0 14 14" :fill "none" :stroke "currentColor" :stroke-width 1.5 :aria-hidden true}]
         content))

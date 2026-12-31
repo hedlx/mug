@@ -40,6 +40,12 @@
    (transport/stop manual-context)
    (sess/sess-paused!)))
 
+(rf/reg-fx
+ ::rewind
+ (fn []
+   (transport/grab manual-context)
+   (transport/release manual-context 0)))
+
 (rf/reg-fx ::apply-volume #(transport/set-volume manual-context %))
 
 (rf/reg-fx

@@ -22,4 +22,7 @@
   (scheduler/start! {:position #(transport/position manual-context)
                      :on-live #(swap! manual-context assoc :cache %)})
   (rf/dispatch-sync [::events/init])
+  (let [desktop (js/matchMedia "(min-width: 720px)")]
+    (rf/dispatch-sync [::events/set-mobile (not (.-matches desktop))])
+    (.addEventListener desktop "change" #(rf/dispatch [::events/set-mobile (not (.-matches %))])))
   (mount-root))
