@@ -36,8 +36,12 @@
     (when (= view stored) pixels)))
 
 (defn keep-near [cache center reach]
-  (let [near (fn [entries] (into {} (filter (fn [[index]] (<= (Math/abs (- index center)) reach))) entries))]
-    (-> cache (update :chunks near) (update :spectra near))))
+  (let [near? (fn [[index]] (<= (Math/abs (- index center)) reach))
+        near (fn [entries] (if (every? near? entries) entries (into {} (filter near?) entries)))
+        result (-> cache (update :chunks near) (update :spectra near))]
+    (if (and (identical? (:chunks cache) (:chunks result)) (identical? (:spectra cache) (:spectra result)))
+      cache
+      result)))
 
 (defn- add-channel! [result {:keys [chunks size]} channel start gain]
   (loop [i 0 index -1 samples nil]
