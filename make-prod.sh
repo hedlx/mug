@@ -46,7 +46,7 @@ cat <<EOF > prod/index.html
         <meta http-equiv="Expires" content="0" />
         <link rel="stylesheet" href="https://unpkg.com/tachyons@4.12.0/css/tachyons.min.css"/>
         <link rel="stylesheet" href="js/${monaco_css}"/>
-        <link rel="icon" href="https://clojurescript.org/images/cljs-logo-icon-32.png">
+        <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
         <title>μG</title>
     </head>
     <body class="bg-near-black">

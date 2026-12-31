@@ -21,6 +21,19 @@
        (= length (:length drawn))
        (= position (:position drawn))))
 
+(defn- clock-text [position]
+  (let [tenths (Math/floor (* 10 position))
+        minutes (quot tenths 600)
+        seconds (quot (mod tenths 600) 10)]
+    (str (when (< minutes 10) "0") minutes ":" (when (< seconds 10) "0") seconds "." (mod tenths 10))))
+
+(defn- show-overlays! [{:keys [clock hint view]} length position]
+  (when clock
+    (set! (.-textContent clock) (clock-text position)))
+  (when hint
+    (let [empty (- (/ length 2) (* (:columns-per-second view) position))]
+      (set! (.. hint -style -opacity) (if (> empty (* 0.3 length)) 1 0)))))
+
 (defn- render! [canvas {:keys [ctx vertical?]} state ms]
   (let [position (transport/position ctx ms)
         cache (:cache @ctx)
@@ -31,7 +44,8 @@
       (let [{:keys [view]} @state]
         (swap! state assoc :drawn {:cache cache :length length :position position})
         (tiles/fill! view length cache position)
-        (paint/draw! canvas vertical? view cache position)))))
+        (paint/draw! canvas vertical? view cache position)
+        (show-overlays! @state length position)))))
 
 (defn- resize! [canvas {:keys [on-view on-visible vertical?] :as props} state]
   (let [scale js/devicePixelRatio]
@@ -87,6 +101,8 @@
 (defn spectrogram [{:keys [ctx vertical?] :as props}]
   (let [state (atom {})
         attach #(attach! % props state)
+        attach-clock #(swap! state assoc :clock %)
+        attach-hint #(swap! state assoc :hint %)
         start (fn [e]
                 (.setPointerCapture (.-currentTarget e) (.-pointerId e))
                 (transport/grab ctx)
@@ -101,8 +117,16 @@
                 (swap! state dissoc :drag)))]
     (fn []
       [:div (if vertical?
-              {:class "flex-auto overflow-hidden"}
-              {:class "flex-none bb b--dark-gray" :style {:height header-height}})
+              {:class "mug-panel relative flex-auto overflow-hidden"}
+              {:class "mug-panel relative flex-none overflow-hidden" :style {:height header-height}})
+       [:div {:class (str "mug-hint mug-label " (if vertical? "left-0 right-0 top-0 h-50" "top-0 bottom-0 left-0 w-50"))
+              :ref attach-hint}
+        "drag to scrub"]
+       [:div {:class "mug-clock"
+              :style (if vertical?
+                       {:top "calc(50% + 10px)" :left "8px"}
+                       {:top "8px" :left "calc(50% + 10px)"})
+              :ref attach-clock}]
        [:canvas {:class "db w-100 h-100"
                  :style {:cursor "grab" :touch-action "none" :mask-image (edge-fade vertical?)}
                  :on-pointer-down start

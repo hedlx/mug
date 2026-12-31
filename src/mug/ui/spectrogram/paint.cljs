@@ -29,6 +29,15 @@
       (set! (.-lineWidth ctx) (* width scale))
       (.stroke ctx))))
 
+(defn- draw-grid [ctx ->x from to height]
+  (let [scale js/devicePixelRatio]
+    (doseq [second (range (max 0 (Math/ceil from)) (inc to))]
+      (set! (.-fillStyle ctx) (cond
+                                (zero? second) "rgba(253, 149, 103, 0.45)"
+                                (zero? (mod second 5)) "rgba(255, 255, 255, 0.12)"
+                                :else "rgba(255, 255, 255, 0.05)"))
+      (.fillRect ctx (->x second) 0 scale height))))
+
 (defn draw! [canvas vertical? {:keys [tiles columns-per-second]} cache position]
   (let [ctx (.getContext canvas "2d")
         [width height] (if vertical?
@@ -44,4 +53,5 @@
       (when-let [tile (.get tiles index)]
         (tiles/touch! tiles index tile)
         (.drawImage ctx (:canvas tile) (->x index) 0)))
+    (draw-grid ctx ->x (- position half) (+ position half) height)
     (draw-playhead ctx cache position (->x position) height)))

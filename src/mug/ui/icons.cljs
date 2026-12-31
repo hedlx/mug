@@ -1,12 +1,18 @@
 (ns mug.ui.icons)
 
 (defn play []
-  [:svg {:class "mr3" :width 12 :height 12 :view-box "0 0 12 12" :fill "currentColor" :aria-hidden true}
+  [:svg {:width 12 :height 12 :view-box "0 0 12 12" :fill "currentColor" :aria-hidden true}
    [:path {:d "M0 0 L12 6 L0 12 Z"}]])
 
 (defn stop []
-  [:svg {:class "mr3" :width 12 :height 12 :view-box "0 0 12 12" :fill "currentColor" :aria-hidden true}
-   [:rect {:width 12 :height 12}]])
+  [:svg {:class "mug-stop" :width 12 :height 12 :view-box "0 0 12 12" :fill "currentColor" :aria-hidden true}
+   [:rect {:width 12 :height 12 :rx 2}]])
+
+(defn equalizer []
+  [:svg {:class "mug-eq" :width 12 :height 12 :view-box "0 0 12 12" :fill "currentColor" :aria-hidden true}
+   [:rect {:x 0 :width 3 :height 12 :rx 1}]
+   [:rect {:x 4.5 :width 3 :height 12 :rx 1}]
+   [:rect {:x 9 :width 3 :height 12 :rx 1}]])
 
 (defn rewind []
   [:svg {:width 12 :height 12 :view-box "0 0 12 12" :fill "currentColor" :aria-hidden true}
@@ -14,7 +20,7 @@
    [:path {:d "M12 0 L2 6 L12 12 Z"}]])
 
 (defn- outline [& content]
-  (into [:svg {:class "mr3" :width 14 :height 14 :view-box "0 0 14 14" :fill "none" :stroke "currentColor" :stroke-width 1.5 :aria-hidden true}]
+  (into [:svg {:width 14 :height 14 :view-box "0 0 14 14" :fill "none" :stroke "currentColor" :stroke-width 1.5 :aria-hidden true}]
         content))
 
 (defn spinner []
