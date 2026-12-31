@@ -11,7 +11,7 @@
     (reduce (fn [position {:keys [chunk start size]}]
               (let [source (buffer/channel chunk index)]
                 (dotimes [i size]
-                  (aset samples (+ position i) (nth source (+ start i)))))
+                  (aset samples (+ position i) (aget source (+ start i)))))
               (+ position size))
             0
             segments)))

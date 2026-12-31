@@ -3,7 +3,7 @@
 (def empty-buffer {:chunks [] :offset 0 :size 0 :requested? false})
 
 (defn- chunk-size [chunk]
-  (count (first chunk)))
+  (.-length (first chunk)))
 
 (defn- available [{:keys [chunks offset]}]
   (- (reduce + (map chunk-size chunks)) offset))

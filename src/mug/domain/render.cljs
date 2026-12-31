@@ -7,14 +7,6 @@
     (* (if (zero? y) 1 (/ (Math/sin y) y))
        (Math/pow (Math/cos (/ (* Math/PI x) (* 2 (inc taps)))) 2))))
 
-(defn- resample [samples position cutoff]
-  (let [index (Math/floor position)]
-    (loop [i (- index taps -1) acc 0 total 0]
-      (if (> i (+ index taps))
-        (/ acc total)
-        (let [w (weight (- i position) cutoff)]
-          (recur (inc i) (+ acc (* w (aget samples i))) (+ total w)))))))
-
 (defn- sample-span [rate from to]
   [(- (Math/floor (* rate (min from to))) taps)
    (+ (Math/ceil (* rate (max from to))) taps 1)])
@@ -28,11 +20,17 @@
         first-sample (* from rate)
         step (/ (- (* to rate) first-sample) size)
         [start end] (sample-span rate from to)
-        channels (chunks/read cache start (- end start))
-        cutoff (min 1 (/ 1 (Math/abs step)))]
-    (into-array
-     (map (fn [samples]
-            (into-array
-             (map #(resample samples (- (+ first-sample (* % step)) start) cutoff)
-                  (range size))))
-          channels))))
+        [left right] (chunks/read cache start (- end start))
+        cutoff (min 1 (/ 1 (Math/abs step)))
+        out-left (js/Float32Array. size)
+        out-right (js/Float32Array. size)]
+    (dotimes [n size]
+      (let [position (- (+ first-sample (* n step)) start)
+            index (Math/floor position)]
+        (loop [i (- index taps -1) l 0 r 0 total 0]
+          (if (> i (+ index taps))
+            (do (aset out-left n (/ l total))
+                (aset out-right n (/ r total)))
+            (let [w (weight (- i position) cutoff)]
+              (recur (inc i) (+ l (* w (aget left i))) (+ r (* w (aget right i))) (+ total w)))))))
+    #js [out-left out-right]))

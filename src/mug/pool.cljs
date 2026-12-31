@@ -34,9 +34,19 @@
 (defn- target [s]
   (get s (target-key s)))
 
-(defn- outward [center]
-  (cons center (mapcat (fn [distance] (filter (complement neg?) [(+ center distance) (- center distance)]))
-                       (range 1 reach))))
+(defn- outward [center step]
+  (if (odd? step)
+    (+ center (quot (inc step) 2))
+    (- center (quot step 2))))
+
+(defn- pick [n tasks steps task-at]
+  (loop [tasks tasks
+         step 0]
+    (if (or (= n (count tasks)) (= step steps))
+      tasks
+      (recur (let [task (task-at step)]
+               (cond-> tasks (and task (not (some #{task} tasks))) (conj task)))
+             (inc step)))))
 
 (defn- busy [workers kind version]
   (set (keep (fn [{[job-kind job-version index] :job}] (when (and (= job-kind kind) (= job-version version)) index)) (vals workers))))
@@ -60,27 +70,32 @@
 
 (defn- schedule [{:keys [workers position view visible] :as s}]
   (let [{:keys [version] :as cache} (target s)
-        center (chunks/index-at cache position)
-        order (outward center)
-        rendering (busy workers :render version)
-        analysing (busy workers :spectrum version)
-        render? #(not (or (rendering %) (chunks/has? cache %)))
-        spectrum? #(and view
-                        (<= (Math/abs (- % center)) (Math/ceil (/ visible chunks/chunk-seconds)))
-                        (not (analysing %))
-                        (not (chunks/spectrum cache % view))
-                        (analysable? cache view %))
-        urgent (when (:next s)
-                 (for [index (range center (+ center (Math/ceil (/ swap-seconds chunks/chunk-seconds))))
-                       :when (render? index)]
-                   [:render index]))
-        tasks (for [index order
-                    task [[:render index] [:spectrum index]]
-                    :when (if (= :render (first task)) (render? index) (spectrum? index))]
-                task)
-        jobs (map vector (idle workers version) (distinct (concat urgent tasks)))]
-    [(reduce (fn [s [id [kind index]]] (assoc-in s [:workers id :job] [kind version index])) s jobs)
-     (map (fn [[id task]] [:post id (job cache view task)]) jobs)]))
+        ids (vec (idle workers version))
+        n (count ids)]
+    (if (zero? n)
+      [s []]
+      (let [center (chunks/index-at cache position)
+            rendering (busy workers :render version)
+            analysing (busy workers :spectrum version)
+            render? #(not (or (rendering %) (chunks/has? cache %)))
+            spectrum? #(and view
+                            (<= (Math/abs (- % center)) (Math/ceil (/ visible chunks/chunk-seconds)))
+                            (not (analysing %))
+                            (not (chunks/spectrum cache % view))
+                            (analysable? cache view %))
+            urgent (if (:next s)
+                     (pick n [] (Math/ceil (/ swap-seconds chunks/chunk-seconds))
+                           #(let [index (+ center %)] (when (render? index) [:render index])))
+                     [])
+            tasks (pick n urgent (dec (* 2 reach))
+                        #(let [index (outward center %)]
+                           (cond
+                             (neg? index) nil
+                             (render? index) [:render index]
+                             (spectrum? index) [:spectrum index])))
+            jobs (map vector ids tasks)]
+        [(reduce (fn [s [id [kind index]]] (assoc-in s [:workers id :job] [kind version index])) s jobs)
+         (mapv (fn [[id task]] [:post id (job cache view task)]) jobs)]))))
 
 (defn- promote [{:keys [live next position] :as s}]
   (if (and next (or (nil? (:version live)) (render/ready? next position (+ position swap-seconds))))
