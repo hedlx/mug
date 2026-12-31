@@ -129,6 +129,14 @@
                  (let [frame (atom nil)
                        previous (atom nil)
                        drawn (atom nil)
+                       zoom (atom nil)
+                       watch (fn watch []
+                               (fit canvas)
+                               (reset! drawn nil)
+                               (reset! view (make-view (Math/round (* pixels-per-second js/devicePixelRatio)) (.-height canvas)))
+                               (pool/view! (:key @view))
+                               (reset! zoom (js/matchMedia (str "(resolution: " js/devicePixelRatio "dppx)")))
+                               (.addEventListener @zoom "change" watch #js {:once true}))
                        tick (fn tick [time]
                               (reset! frame (js/requestAnimationFrame tick))
                               (fit canvas)
@@ -146,11 +154,10 @@
                                   (reset! drawn {:cache cache :frame state})
                                   (fill! view width cache position)
                                   (draw! canvas view cache position))))]
-                   (fit canvas)
-                   (reset! view (make-view (Math/round (* pixels-per-second js/devicePixelRatio)) (.-height canvas)))
-                   (pool/view! (:key @view))
+                   (watch)
                    (tick (js/performance.now))
-                   #(js/cancelAnimationFrame @frame)))
+                   #(do (js/cancelAnimationFrame @frame)
+                        (some-> @zoom (.removeEventListener "change" watch)))))
         start (fn [e]
                 (.setPointerCapture (.-currentTarget e) (.-pointerId e))
                 (rf/dispatch-sync [::events/grab])
