@@ -1,7 +1,8 @@
 (ns mug.pool
   (:require [goog.functions :as gfuncs]
             [mug.domain.chunks :as chunks]
-            [mug.domain.render :as render]))
+            [mug.domain.render :as render]
+            [mug.domain.spectrum :as spectrum]))
 
 (def worker-url "js/worker/worker.js")
 (def bootstrap-path "js/bootstrap")
@@ -19,6 +20,7 @@
   (atom {:workers {}
          :requested 0
          :position 0
+         :visible 0
          :live (chunks/empty-cache nil initial-rate)
          :next nil
          :replies {}}))
@@ -32,25 +34,53 @@
 (defn- target [s]
   (get s (target-key s)))
 
-(defn- ahead-then-behind [center]
-  (concat (range center (+ center reach))
-          (range (dec center) (max -1 (- center reach)) -1)))
+(defn- outward [center]
+  (cons center (mapcat (fn [distance] (filter (complement neg?) [(+ center distance) (- center distance)]))
+                       (range 1 reach))))
 
-(defn- rendering [workers version]
-  (set (keep (fn [{[job-version index] :job}] (when (= job-version version) index)) (vals workers))))
+(defn- busy [workers kind version]
+  (set (keep (fn [{[job-kind job-version index] :job}] (when (and (= job-kind kind) (= job-version version)) index)) (vals workers))))
 
 (defn- idle [workers version]
   (keep (fn [[id {:keys [job] worker-version :version}]]
           (when (and version (= worker-version version) (nil? job)) id))
         workers))
 
-(defn- schedule [{:keys [workers position] :as s}]
-  (let [{:keys [version size] :as cache} (target s)
-        busy (rendering workers version)
-        wanted (remove #(or (busy %) (chunks/has? cache %)) (ahead-then-behind (chunks/index-at cache position)))
-        jobs (map vector (idle workers version) wanted)]
-    [(reduce (fn [s [id index]] (assoc-in s [:workers id :job] [version index])) s jobs)
-     (map (fn [[id index]] [:post id {:type "render" :version version :start (* index size) :size size}]) jobs)]))
+(defn- analysable? [{:keys [rate] :as cache} [columns-per-second] index]
+  (let [[start length] (spectrum/span rate columns-per-second (spectrum/chunk-columns columns-per-second index))]
+    (chunks/ready? cache start length)))
+
+(defn- job [{:keys [version size rate] :as cache} [columns-per-second :as view] [kind index]]
+  (case kind
+    :render {:type "render" :version version :start (* index size) :size size}
+    :spectrum (let [columns (spectrum/chunk-columns columns-per-second index)
+                    [start length] (spectrum/span rate columns-per-second columns)]
+                {:type "spectrum" :version version :index index :view view :columns columns
+                 :start start :rate rate :samples (chunks/read-mono cache start length)})))
+
+(defn- schedule [{:keys [workers position view visible] :as s}]
+  (let [{:keys [version] :as cache} (target s)
+        center (chunks/index-at cache position)
+        order (outward center)
+        rendering (busy workers :render version)
+        analysing (busy workers :spectrum version)
+        render? #(not (or (rendering %) (chunks/has? cache %)))
+        spectrum? #(and view
+                        (<= (Math/abs (- % center)) (Math/ceil (/ visible chunks/chunk-seconds)))
+                        (not (analysing %))
+                        (not (chunks/spectrum cache % view))
+                        (analysable? cache view %))
+        urgent (when (:next s)
+                 (for [index (range center (+ center (Math/ceil (/ swap-seconds chunks/chunk-seconds))))
+                       :when (render? index)]
+                   [:render index]))
+        tasks (for [index order
+                    task [[:render index] [:spectrum index]]
+                    :when (if (= :render (first task)) (render? index) (spectrum? index))]
+                task)
+        jobs (map vector (idle workers version) (distinct (concat urgent tasks)))]
+    [(reduce (fn [s [id [kind index]]] (assoc-in s [:workers id :job] [kind version index])) s jobs)
+     (map (fn [[id task]] [:post id (job cache view task)]) jobs)]))
 
 (defn- promote [{:keys [live next position] :as s}]
   (if (and next (or (nil? (:version live)) (render/ready? next position (+ position swap-seconds))))
@@ -96,6 +126,21 @@
   (schedule (promote (cond-> (assoc-in s [:workers id :job] nil)
                        (= version (:version (target s))) (update (target-key s) chunks/put start [left right])))))
 
+(defn- on-spectrum [s id {:keys [version index view pixels]}]
+  (schedule (promote (reduce (fn [s k]
+                               (cond-> s
+                                 (and (= view (:view s)) (= version (get-in s [k :version])))
+                                 (update k chunks/put-spectrum index view pixels)))
+                             (assoc-in s [:workers id :job] nil)
+                             [:live :next]))))
+
+(defn- on-view [s view]
+  (schedule (cond-> (-> s (assoc :view view) (update :live chunks/clear-spectra))
+              (:next s) (update :next chunks/clear-spectra))))
+
+(defn- on-visible [s seconds]
+  (schedule (assoc s :visible seconds)))
+
 (defn- on-tick [s position]
   (schedule (promote (prune (assoc s :position position)))))
 
@@ -105,6 +150,9 @@
     :compiled (apply on-compiled s args)
     :ready (apply on-ready s args)
     :chunk (apply on-chunk s args)
+    :spectrum (apply on-spectrum s args)
+    :view (apply on-view s args)
+    :visible (apply on-visible s args)
     :tick (apply on-tick s args)
     [s nil]))
 
@@ -145,3 +193,9 @@
    (fn [source rate values reply]
      (dispatch! [:evaluate {:type "compile" :source source :rate rate :values (pr-str values) :bootstrap (url bootstrap-path)} reply]))
    evaluate-ms))
+
+(defn view! [view]
+  (dispatch! [:view view]))
+
+(defn visible! [seconds]
+  (dispatch! [:visible seconds]))

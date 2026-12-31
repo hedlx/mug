@@ -3,7 +3,7 @@
 (def chunk-seconds 0.05)
 
 (defn empty-cache [version rate]
-  {:version version :rate rate :size (Math/round (* rate chunk-seconds)) :chunks {}})
+  {:version version :rate rate :size (Math/round (* rate chunk-seconds)) :chunks {} :spectra {}})
 
 (defn index-of [cache sample]
   (quot (max 0 sample) (:size cache)))
@@ -25,8 +25,19 @@
 (defn put [cache start channels]
   (assoc-in cache [:chunks (index-of cache start)] channels))
 
+(defn put-spectrum [cache index view pixels]
+  (assoc-in cache [:spectra index] {:view view :pixels pixels}))
+
+(defn clear-spectra [cache]
+  (assoc cache :spectra {}))
+
+(defn spectrum [cache index view]
+  (let [{:keys [pixels] stored :view} (get-in cache [:spectra index])]
+    (when (= view stored) pixels)))
+
 (defn keep-near [cache center reach]
-  (update cache :chunks #(into {} (filter (fn [[index]] (<= (Math/abs (- index center)) reach))) %)))
+  (let [near (fn [entries] (into {} (filter (fn [[index]] (<= (Math/abs (- index center)) reach))) entries))]
+    (-> cache (update :chunks near) (update :spectra near))))
 
 (defn- add-channel! [result {:keys [chunks size]} channel start gain]
   (loop [i 0 index -1 samples nil]

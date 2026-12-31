@@ -1,6 +1,8 @@
 (ns mug.domain.spectrum
   (:require ["fourier-transform$default" :as rfft]
-            [goog.math :as math]))
+            [goog.math :as math]
+            [mug.domain.chunks :as chunks]
+            [mug.domain.palette :as palette]))
 
 (def min-freq 30)
 (def max-freq 20000)
@@ -63,3 +65,26 @@
                    high (row-freq row rows)]
                (+ (blended-level bass treble low high)
                   (* tilt (Math/log2 (/ low 1000)))))))))
+
+(defn chunk-columns [columns-per-second index]
+  (let [chunks-per-second (Math/round (/ 1 chunks/chunk-seconds))
+        first (Math/ceil (/ (* index columns-per-second) chunks-per-second))]
+    [first (- (Math/ceil (/ (* (inc index) columns-per-second) chunks-per-second)) first)]))
+
+(defn- center [rate columns-per-second column]
+  (Math/round (* rate (/ column columns-per-second))))
+
+(defn span [rate columns-per-second [first count]]
+  (let [size (window-size rate)
+        start (- (center rate columns-per-second first) (quot size 2))]
+    [start (- (+ (center rate columns-per-second (+ first count -1)) size) (quot size 2) start)]))
+
+(defn paint [samples start rate [columns-per-second rows] [first count]]
+  (let [size (window-size rate)
+        pixels (js/Uint32Array. (* count rows))]
+    (dotimes [i count]
+      (let [offset (- (center rate columns-per-second (+ first i)) (quot size 2) start)
+            column (levels (.subarray samples offset (+ offset size)) rate rows)]
+        (dotimes [row rows]
+          (aset pixels (+ (* row count) i) (palette/color (aget column row))))))
+    pixels))

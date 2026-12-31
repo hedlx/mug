@@ -5,6 +5,7 @@
             [mug.domain.notes]
             [mug.domain.params :as params]
             [mug.domain.samples :as samples]
+            [mug.domain.spectrum :as spectrum]
             [mug.domain.stdlib :as std]
             [mug.eval :as eval]
             [mug.gen :as gen]
@@ -64,6 +65,11 @@
     (reply {:type "chunk" :version version :start start :left left :right right}
            (distinct (map #(.-buffer ^js %) channels)))))
 
+(defn- on-spectrum [{:keys [version index view columns samples start rate]}]
+  (let [pixels (spectrum/paint samples start rate view columns)]
+    (reply {:type "spectrum" :version version :index index :view view :pixels pixels}
+           [(.-buffer pixels)])))
+
 (defn init! []
   (js/self.addEventListener
    "message"
@@ -73,4 +79,5 @@
          "compile" (on-compile message)
          "load" (on-load message)
          "render" (on-render message)
+         "spectrum" (on-spectrum message)
          nil)))))

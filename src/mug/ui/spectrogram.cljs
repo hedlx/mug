@@ -2,9 +2,9 @@
   (:require [re-frame.core :as rf]
             [mug.context :refer [manual-context]]
             [mug.domain.chunks :as chunks]
-            [mug.domain.palette :as palette]
             [mug.domain.spectrum :as spectrum]
             [mug.domain.synth :as synth]
+            [mug.pool :as pool]
             [mug.state.events :as events]
             [mug.ui.sidebar :refer [header-height]]))
 
@@ -12,17 +12,9 @@
 (def fill-margin-seconds 0.5)
 (def edge-fade "linear-gradient(to right, transparent, black 2.5%, black 97.5%, transparent)")
 (def max-tiles 60)
-(def budget-ms 8)
 (def wave-seconds 0.02)
 (def wave-width 14)
 (def follow-seconds 0.033)
-
-(defn- column-levels [cache seconds rows]
-  (let [rate (:rate cache)
-        size (spectrum/window-size rate)
-        start (- (Math/round (* rate seconds)) (quot size 2))]
-    (when (chunks/ready? cache start size)
-      (spectrum/levels (chunks/read-mono cache start size) rate rows))))
 
 (defn- make-tile [width height]
   (let [canvas (.createElement js/document "canvas")]
@@ -42,51 +34,36 @@
         (touch-tile! tiles index tile)
         tile)))
 
-(defn- paint-column! [{:keys [image pixels]} {:keys [ctx]} x levels]
-  (dotimes [row (.-length levels)]
-    (aset pixels row (palette/color (aget levels row))))
-  (.putImageData ctx image x 0))
-
-(defn- fill-column! [{:keys [columns-per-second rows] :as view} cache column]
-  (when (>= column 0)
-    (let [{:keys [ready] :as tile} (tile-at! view (quot column columns-per-second))
-          x (mod column columns-per-second)]
+(defn- paint-chunk! [{:keys [columns-per-second key] :as view} cache index]
+  (when-let [pixels (chunks/spectrum cache index key)]
+    (let [[first count] (spectrum/chunk-columns columns-per-second index)
+          {:keys [ready ctx]} (tile-at! view (quot first columns-per-second))
+          x (mod first columns-per-second)]
       (when (zero? (aget ready x))
-        (when-let [levels (column-levels cache (/ column columns-per-second) rows)]
-          (paint-column! view tile x levels)
-          (aset ready x 1))))))
+        (.putImageData ctx (js/ImageData. (js/Uint8ClampedArray. (.-buffer pixels)) count) x 0)
+        (.fill ready 1 x (+ x count))))))
 
-(defn- fill! [{:keys [columns-per-second] :as view} width cache position]
-  (let [deadline (+ (js/performance.now) budget-ms)
-        center (Math/floor (* position columns-per-second))
-        reach (+ (/ width 2) (* columns-per-second fill-margin-seconds))]
-    (loop [distance 0]
-      (cond
-        (> distance reach) true
-        (< (js/performance.now) deadline) (do (fill-column! view cache (+ center distance))
-                                              (fill-column! view cache (- center distance))
-                                              (recur (inc distance)))
-        :else false))))
+(defn- visible-seconds [{:keys [columns-per-second]} width]
+  (+ (/ width columns-per-second 2) fill-margin-seconds))
+
+(defn- fill! [view width cache position]
+  (let [half (visible-seconds view width)]
+    (doseq [index (range (chunks/index-at cache (- position half))
+                         (inc (chunks/index-at cache (+ position half))))]
+      (paint-chunk! view cache index))))
 
 (defn- unchanged? [drawn cache frame]
   (and (identical? cache (:cache drawn)) (= frame (:frame drawn))))
 
 (defn- make-view [columns-per-second rows]
-  (let [image (js/ImageData. 1 rows)]
-    {:key [columns-per-second rows]
-     :columns-per-second columns-per-second
-     :rows rows
-     :tiles (js/Map.)
-     :image image
-     :pixels (js/Uint32Array. (.. image -data -buffer))
-     :version nil}))
+  {:key [columns-per-second rows]
+   :columns-per-second columns-per-second
+   :rows rows
+   :tiles (js/Map.)
+   :version nil})
 
-(defn- current-view [view canvas cache]
-  (let [columns-per-second (Math/round (* pixels-per-second js/devicePixelRatio))
-        rows (.-height canvas)
-        version (:version cache)]
-    (when-not (= [columns-per-second rows] (:key @view))
-      (reset! view (make-view columns-per-second rows)))
+(defn- current-view [view cache]
+  (let [version (:version cache)]
     (when-not (= version (:version @view))
       (.forEach (:tiles @view) #(.fill (:ready %) 0))
       (swap! view assoc :version version))
@@ -160,12 +137,18 @@
                               (reset! previous time)
                               (let [position (synth/position manual-context time)
                                     cache (:cache @manual-context)
-                                    view (current-view view canvas cache)
+                                    view (current-view view cache)
                                     width (.-width canvas)
-                                    state [width (.-height canvas) position (:key view)]]
+                                    state [width position]]
                                 (when-not (unchanged? @drawn cache state)
-                                  (reset! drawn (when (fill! view width cache position) {:cache cache :frame state}))
+                                  (when-not (= width (first (:frame @drawn)))
+                                    (pool/visible! (visible-seconds view width)))
+                                  (reset! drawn {:cache cache :frame state})
+                                  (fill! view width cache position)
                                   (draw! canvas view cache position))))]
+                   (fit canvas)
+                   (reset! view (make-view (Math/round (* pixels-per-second js/devicePixelRatio)) (.-height canvas)))
+                   (pool/view! (:key @view))
                    (tick (js/performance.now))
                    #(js/cancelAnimationFrame @frame)))
         start (fn [e]
