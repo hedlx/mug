@@ -13,6 +13,7 @@
               (last (keep ex-message causes)))))
 
 (defonce warning (atom nil))
+(defonce output (atom {}))
 (defn- on-warning [type env extra]
   (when (type ana/*cljs-warnings*)
     (when-let [message (ana/error-message type extra)]
@@ -30,6 +31,7 @@
       :load (partial (:load boot) state)
       :cache-source (fn [m done]
                       (reset! compiled {:source source :js m})
+                      (swap! output assoc :js (:source m))
                       (done {:value nil}))}
      (fn [r]
        (if-let [err (:error r)]
@@ -48,7 +50,11 @@
 (defn- init [boot state header path resolve]
   ((:init boot) state {:path path}
                 #(eval-str state header "header"
-                           {:eval js-eval :load (partial (:load boot) state)}
+                           {:eval js-eval
+                            :load (partial (:load boot) state)
+                            :cache-source (fn [m done]
+                                            (swap! output assoc :header (:source m))
+                                            (done {:value nil}))}
                            (fn [r]
                              (when-let [err (:error r)]
                                (print "header error:" (describe-error err)))
