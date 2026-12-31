@@ -32,10 +32,7 @@
                                                        :language "clojure"
                                                        :automaticLayout true
                                                        :minimap {:enabled false}})))
-                       on-change (gfuncs/debounce #(let [source (. inst getValue)]
-                                                     (when (not= source @injected)
-                                                       (rf/dispatch [::events/edit source])))
-                                                  500)]
+                       on-change (gfuncs/debounce #(rf/dispatch [::events/edit (. inst getValue)]) 500)]
                    (reset! instance inst)
                    (. inst onDidChangeModelContent on-change)
                    #(do (reset! instance nil) (. inst dispose))))]

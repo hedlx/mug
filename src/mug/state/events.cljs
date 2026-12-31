@@ -4,34 +4,51 @@
             [mug.state.db :as db]
             [mug.state.effects :as fx]))
 
-(defn- evaluate
-  ([source rate] (evaluate source rate {}))
-  ([source rate values]
-   [::fx/evaluate {:source source
-                   :rate rate
-                   :values values
-                   :on-success [::evaluated source]
-                   :on-failure [::evaluation-failed]}]))
+(defn- evaluate [{:keys [compiled rate values draft]}]
+  [::fx/evaluate {:source compiled
+                  :rate rate
+                  :values values
+                  :on-success [::evaluated draft]
+                  :on-failure [::evaluation-failed]}])
 
 (defn- open-track [db {:keys [symphony rate]} shared?]
-  (let [rate (db/valid-rate rate)]
-    {:db (assoc db :loading? false :symphony symphony :draft symphony :rate rate :shared? shared?)
-     :fx [(evaluate symphony rate)]}))
+  (let [db (assoc db
+                  :loading? false
+                  :symphony symphony
+                  :draft symphony
+                  :compiled symphony
+                  :values {}
+                  :rate (db/valid-rate rate)
+                  :shared? shared?)]
+    {:db db
+     :fx [(evaluate db)]}))
+
+(defn- edit [{:keys [draft compiled params] :as db} source]
+  (when-not (= source draft)
+    (let [values (params/values compiled params source)
+          db (if values
+               (assoc db :draft source :values values)
+               (assoc db :draft source :compiled source :values {}))]
+      {:db db
+       :fx [(evaluate db)]})))
+
+(defn- open-local [db {:keys [rate] :as saved}]
+  (open-track db (assoc saved :rate (or rate (db/native-rate (:native-rate db)))) false))
 
 (rf/reg-event-fx
  ::init
- [(rf/inject-cofx ::fx/saved) (rf/inject-cofx ::fx/link)]
- (fn [{:keys [saved link]} _]
+ [(rf/inject-cofx ::fx/saved) (rf/inject-cofx ::fx/link) (rf/inject-cofx ::fx/native-rate)]
+ (fn [{:keys [saved link native-rate]} _]
    (let [{:keys [symphony paste rate]} link
          volume (:volume saved)
-         db (assoc db/initial :volume volume)]
+         db (assoc db/initial :volume volume :native-rate native-rate)]
      (update (cond
                symphony (open-track db link true)
                paste {:db db
                       :fx [[::fx/download {:paste paste
                                            :on-success [::downloaded rate]
                                            :on-failure [::download-failed]}]]}
-               :else (open-track db saved false))
+               :else (open-local db saved))
              :fx conj [::fx/apply-volume volume]))))
 
 (rf/reg-event-fx
@@ -43,14 +60,13 @@
  ::download-failed
  [(rf/inject-cofx ::fx/saved)]
  (fn [{:keys [db saved]} _]
-   (update (open-track db saved false)
+   (update (open-local db saved)
            :fx conj [::fx/alert "Could not load the shared track"])))
 
 (rf/reg-event-fx
  ::edit
  (fn [{:keys [db]} [_ source]]
-   {:db (assoc db :draft source)
-    :fx [(evaluate source (:rate db))]}))
+   (edit db source)))
 
 (rf/reg-event-fx
  ::evaluated
@@ -61,48 +77,24 @@
       :fx [[::fx/save {:symphony source :rate rate}]
            (when shared? [::fx/clear-link])]})))
 
-(defn- override [db name value]
-  (-> db
-      (assoc-in [:overrides name] value)
-      (update :params (partial mapv #(cond-> % (= name (:name %)) (assoc :value value))))))
-
-(defn- commit [{:keys [shared? draft rate overrides] :as db}]
-  (let [source (->> (:params db)
-                    (filter #(contains? overrides (:name %)))
-                    (sort-by (comp (juxt :line :column) :span) #(compare %2 %1))
-                    (reduce #(or (params/rewrite %1 %2 (get overrides (:name %2))) %1) draft))
-        db (assoc db :overrides {})]
-    (if (= source draft)
-      {:db db}
-      {:db (assoc db :draft source :injected source :shared? false)
-       :fx [(evaluate source rate)
-            (when shared? [::fx/clear-link])]})))
-
-(rf/reg-event-fx
- ::preview-param
- (fn [{{:keys [draft rate] :as db} :db} [_ name value]]
-   (let [db (override db name value)]
-     {:db db
-      :fx [(evaluate draft rate (:overrides db))]})))
-
-(rf/reg-event-fx
- ::commit-params
- (fn [{:keys [db]} _]
-   (commit db)))
+(defn- show-value [db name value]
+  (update db :params (partial mapv #(cond-> % (= name (:name %)) (assoc :value value)))))
 
 (rf/reg-event-fx
  ::set-param
  (fn [{:keys [db]} [_ name value]]
-   (commit (override db name value))))
+   (when-let [source (params/rewrite (:draft db) name value)]
+     (edit (-> db (assoc :injected source) (show-value name value)) source))))
 
 (rf/reg-event-db ::evaluation-failed (fn [db [_ error]] (assoc db :error error)))
 
 (rf/reg-event-fx
  ::set-rate
- (fn [{{:keys [shared? symphony] :as db} :db} [_ rate]]
-   {:db (assoc db :rate rate)
-    :fx [(when-not shared? [::fx/save {:rate rate}])
-         (evaluate symphony rate)]}))
+ (fn [{{:keys [shared?] :as db} :db} [_ rate]]
+   (let [db (assoc db :rate rate)]
+     {:db db
+      :fx [(when-not shared? [::fx/save {:rate rate}])
+           (evaluate db)]})))
 
 (rf/reg-event-fx
  ::set-volume

@@ -7,7 +7,7 @@ mkdir -p prod/js
 cp -r resources/public/assets prod
 
 pnpm prod
-rm prod/js/manifest.edn prod/js/worker/manifest.edn
+rm prod/js/manifest.edn prod/js/worker/manifest.edn prod/js/playback/manifest.edn
 
 hashed() {
     sha=`sha256sum prod/$1/$2.$3 | cut -c -20`
@@ -22,6 +22,10 @@ sed -i "s|js/worklet/worklet.js|js/worklet/${worklet}|" prod/js/app.js
 worker=`hashed js/worker worker js`
 grep -q js/worker/worker.js prod/js/app.js
 sed -i "s|js/worker/worker.js|js/worker/${worker}|" prod/js/app.js
+
+playback=`hashed js/playback playback js`
+grep -q js/playback/playback.js prod/js/app.js
+sed -i "s|js/playback/playback.js|js/playback/${playback}|" prod/js/app.js
 
 app=`hashed js app js`
 monaco=`hashed js monaco js`

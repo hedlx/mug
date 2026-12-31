@@ -12,6 +12,7 @@
 (def max-workers 4)
 (def evaluate-ms 100)
 (def initial-rate 8000)
+(def render-batch 4)
 
 (defonce hooks (atom nil))
 (defonce workers (atom {}))
@@ -56,13 +57,20 @@
           (when (and version (= worker-version version) (nil? job)) id))
         workers))
 
+(defn- block-of [index]
+  (* render-batch (quot index render-batch)))
+
+(defn- settled? [{:keys [settled]} cache inputs]
+  (and (identical? cache (:cache settled))
+       (= inputs (:inputs settled))))
+
 (defn- analysable? [{:keys [rate] :as cache} [columns-per-second] index]
   (let [[start length] (spectrum/span rate columns-per-second (spectrum/chunk-columns columns-per-second index))]
     (chunks/ready? cache start length)))
 
 (defn- job [{:keys [version size rate] :as cache} [columns-per-second :as view] [kind index]]
   (case kind
-    :render {:type "render" :version version :start (* index size) :size size}
+    :render {:type "render" :version version :start (* index size) :size (* render-batch size)}
     :spectrum (let [columns (spectrum/chunk-columns columns-per-second index)
                     [start length] (spectrum/span rate columns-per-second columns)]
                 {:type "spectrum" :version version :index index :view view :columns columns
@@ -71,13 +79,14 @@
 (defn- schedule [{:keys [workers position view visible] :as s}]
   (let [{:keys [version] :as cache} (target s)
         ids (vec (idle workers version))
-        n (count ids)]
-    (if (zero? n)
+        n (count ids)
+        center (chunks/index-at cache position)
+        inputs [center view visible workers]]
+    (if (or (zero? n) (settled? s cache inputs))
       [s []]
-      (let [center (chunks/index-at cache position)
-            rendering (busy workers :render version)
+      (let [rendering (busy workers :render version)
             analysing (busy workers :spectrum version)
-            render? #(not (or (rendering %) (chunks/has? cache %)))
+            render? #(not (or (rendering (block-of %)) (chunks/has? cache %)))
             spectrum? #(and view
                             (<= (Math/abs (- % center)) (Math/ceil (/ visible chunks/chunk-seconds)))
                             (not (analysing %))
@@ -85,16 +94,18 @@
                             (analysable? cache view %))
             urgent (if (:next s)
                      (pick n [] (Math/ceil (/ swap-seconds chunks/chunk-seconds))
-                           #(let [index (+ center %)] (when (render? index) [:render index])))
+                           #(let [index (+ center %)] (when (render? index) [:render (block-of index)])))
                      [])
             tasks (pick n urgent (dec (* 2 reach))
                         #(let [index (outward center %)]
                            (cond
                              (neg? index) nil
-                             (render? index) [:render index]
+                             (render? index) [:render (block-of index)]
                              (spectrum? index) [:spectrum index])))
             jobs (map vector ids tasks)]
-        [(reduce (fn [s [id [kind index]]] (assoc-in s [:workers id :job] [kind version index])) s jobs)
+        [(reduce (fn [s [id [kind index]]] (assoc-in s [:workers id :job] [kind version index]))
+                 (assoc s :settled (when (empty? tasks) {:cache cache :inputs inputs}))
+                 jobs)
          (mapv (fn [[id task]] [:post id (job cache view task)]) jobs)]))))
 
 (defn- promote [{:keys [live next position] :as s}]
@@ -173,7 +184,8 @@
 
 (defn- perform! [[kind & args]]
   (case kind
-    :post (let [[id message] args] (.postMessage (@workers id) (clj->js message)))
+    :post (let [[id {:keys [samples] :as message}] args]
+            (.postMessage (@workers id) (clj->js message) (if samples #js [(.-buffer samples)] #js [])))
     :compile (.postMessage @compiler (clj->js (first args)))
     :broadcast (doseq [worker (vals @workers)] (.postMessage worker (clj->js (first args))))
     :reply (let [[reply result] args] (reply result))))

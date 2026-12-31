@@ -1,12 +1,24 @@
 (ns mug.domain.synth
-  (:require [mug.domain.clock :as clock]
-            [mug.domain.render :refer [render]]))
+  (:require [mug.domain.chunks :as chunks]
+            [mug.domain.clock :as clock]
+            [mug.domain.render :as render]))
 
-(defn make-audio-ctx []
-  (let [ctx (if js/window.AudioContext.
-              (js/window.AudioContext.)
-              (js/window.webkitAudioContext.))]
-    (.then (-> ctx (.-audioWorklet) (.addModule "js/worklet/worklet.js")) (fn [] ctx))))
+(def renderer-url "js/playback/playback.js")
+
+(defn- create-audio-ctx []
+  (if js/window.AudioContext.
+    (js/window.AudioContext.)
+    (js/window.webkitAudioContext.)))
+
+(defn- audio-ctx [ctx]
+  (or (:ctx @ctx)
+      (:ctx (swap! ctx assoc :ctx (create-audio-ctx)))))
+
+(defn- load-worklet [audio-ctx]
+  (.then (-> audio-ctx (.-audioWorklet) (.addModule "js/worklet/worklet.js")) (fn [] audio-ctx)))
+
+(defn native-rate [ctx]
+  (.-sampleRate (audio-ctx ctx)))
 
 (defn- gain-of [volume]
   (* volume volume))
@@ -25,15 +37,35 @@
         (-> .-onmessage (set! (fn [e] (on-req e node)))))
     node))
 
-(defn- send-proc [proc data]
-  (-> proc (.-port) (.postMessage data)))
+(defn- make-renderer [node]
+  (let [renderer (js/Worker. renderer-url)
+        channel (js/MessageChannel.)]
+    (.postMessage (.-port node) #js {:port (.-port1 channel)} #js [(.-port1 channel)])
+    (.postMessage renderer #js {:port (.-port2 channel)} #js [(.-port2 channel)])
+    renderer))
+
+(defn- send-render [ctx from to size]
+  (let [{:keys [renderer cache]} @ctx
+        {:keys [offset step left right]} (render/request cache from to size)]
+    (.postMessage renderer
+                  #js {:offset offset :step step :size size :left left :right right}
+                  #js [(.-buffer left) (.-buffer right)])))
+
+(defn- send-copy [ctx start size]
+  (let [{:keys [renderer cache]} @ctx
+        [left right] (chunks/read cache start size)]
+    (.postMessage renderer
+                  #js {:copy true :left left :right right}
+                  #js [(.-buffer left) (.-buffer right)])))
 
 (defn- send-next [ctx]
-  (let [{:keys [node offset buffer-size cache] audio-ctx :ctx} @ctx
+  (let [{:keys [offset buffer-size cache] audio-ctx :ctx} @ctx
         sample-rate (.-sampleRate audio-ctx)
         end (+ offset buffer-size)]
     (swap! ctx assoc :offset end)
-    (send-proc node (render cache (/ offset sample-rate) (/ end sample-rate) buffer-size))))
+    (if (= (:rate cache) sample-rate)
+      (send-copy ctx offset buffer-size)
+      (send-render ctx (/ offset sample-rate) (/ end sample-rate) buffer-size))))
 
 (defn- audio-time
   ([ctx] (audio-time ctx (js/performance.now)))
@@ -71,20 +103,21 @@
 
 (defn- init-audio [ctx]
   (or (:ready @ctx)
-      (let [ready (.then (make-audio-ctx)
+      (let [ready (.then (load-worklet (audio-ctx ctx))
                          (fn [audio-ctx]
-                           (let [gain (make-gain audio-ctx (:volume @ctx))]
+                           (let [gain (make-gain audio-ctx (:volume @ctx))
+                                 node (make-buffer-proc audio-ctx gain (fn [] (on-req ctx)))]
                              (swap! ctx assoc
-                                    :ctx audio-ctx
                                     :gain gain
-                                    :node (make-buffer-proc audio-ctx gain (fn [] (on-req ctx)))
+                                    :node node
+                                    :renderer (make-renderer node)
                                     :buffer-size (quot (.-sampleRate audio-ctx) 4)))))]
         (swap! ctx assoc :ready ready)
         ready)))
 
 (defn- clear [ctx]
-  (when-let [node (:node @ctx)]
-    (send-proc node "CLEAR")))
+  (when-let [renderer (:renderer @ctx)]
+    (.postMessage renderer "CLEAR")))
 
 (defn- start [ctx]
   (let [{:keys [position] audio-ctx :ctx} @ctx]
@@ -111,20 +144,21 @@
   (swap! ctx assoc :position (position ctx) :anchor nil))
 
 (defn grab [ctx]
+  (.resume (audio-ctx ctx))
   (init-audio ctx)
   (swap! ctx assoc :grabbed-playing (some? (:anchor @ctx)) :queued-until 0)
   (stop ctx))
 
 (def lead-seconds 0.04)
 (defn move [ctx seconds]
-  (let [{:keys [position node queued-until cache] audio-ctx :ctx} @ctx]
+  (let [{:keys [position node queued-until] audio-ctx :ctx} @ctx]
     (if (and node (= "running" (.-state audio-ctx)))
       (let [now (.-currentTime audio-ctx)
             sample-rate (.-sampleRate audio-ctx)
             queue-end (max now queued-until)
             size (Math/round (* sample-rate (- (+ now lead-seconds) queue-end)))]
         (when (pos? size)
-          (send-proc node (render cache position seconds size))
+          (send-render ctx position seconds size)
           (swap! ctx assoc :position seconds :queued-until (+ queue-end (/ size sample-rate)))))
       (swap! ctx assoc :position seconds))))
 

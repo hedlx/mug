@@ -8,13 +8,10 @@
 (defn- set-param [name value]
   (rf/dispatch [::events/set-param name value]))
 
-(defn- preview [name e]
+(defn- set-number [name e]
   (let [value (js/parseFloat (.. e -target -value))]
     (when-not (js/isNaN value)
-      (rf/dispatch [::events/preview-param name value]))))
-
-(defn- commit [_]
-  (rf/dispatch [::events/commit-params]))
+      (set-param name value))))
 
 (defn- slider [{:keys [name value min max step]}]
   [:label {:class "db pa3 bb b--dark-gray code f6"}
@@ -23,9 +20,7 @@
             :style {:accent-color "#cccccc"}
             :type "range" :min (or min 0) :max (or max 1) :step (or step "any")
             :value value
-            :on-change (partial preview name)
-            :on-pointer-up commit
-            :on-key-up commit}]])
+            :on-change (partial set-number name)}]])
 
 (defn- input [{:keys [name value min max step]}]
   [:label {:class "db pa3 bb b--dark-gray code f6"}
@@ -33,9 +28,7 @@
    [:input {:class field-class
             :type "number" :min min :max max :step (or step "any")
             :default-value value
-            :on-change (partial preview name)
-            :on-blur commit
-            :on-key-down #(when (= (.-key %) "Enter") (commit %))}]])
+            :on-change (partial set-number name)}]])
 
 (defn- toggle [{:keys [name value]}]
   [:label {:class "flex items-center pa3 bb b--dark-gray code f6 pointer"}

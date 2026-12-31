@@ -10,6 +10,7 @@
 
 (rf/reg-cofx ::saved #(assoc % :saved (storage/load)))
 (rf/reg-cofx ::link #(assoc % :link (share/open)))
+(rf/reg-cofx ::native-rate #(assoc % :native-rate (synth/native-rate manual-context)))
 
 (rf/reg-fx ::save storage/save)
 

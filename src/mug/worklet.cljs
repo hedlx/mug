@@ -2,8 +2,11 @@
   (:require [mug.domain.buffer :as buffer]
             [shadow.cljs.modern :refer [defclass]]))
 
-(defn- receive [state data]
-  (swap! state (if (= data "CLEAR") buffer/clear #(buffer/push % data))))
+(defn- receive [state ^js data]
+  (cond
+    (= data "CLEAR") (swap! state buffer/clear)
+    (array? data) (swap! state buffer/push data)
+    :else (set! (.. data -port -onmessage) #(receive state (.-data %)))))
 
 (defn- write! [outputs segments]
   (doseq [output outputs

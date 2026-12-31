@@ -11,6 +11,11 @@
            :asset-path "js/worker"
            :modules {:worker {:init-fn mug.worker/init! :web-worker true}}
            :release {:compiler-options {:optimizations :simple :output-wrapper false}}}
+  :playback {:target :browser
+             :output-dir "resources/public/js/playback"
+             :asset-path "js/playback"
+             :modules {:playback {:init-fn mug.playback/init! :web-worker true}}
+             :release {:compiler-options {:optimizations :simple :output-wrapper false}}}
   :worklet {:target :esm
             :runtime :custom
             :output-dir "resources/public/js/worklet"

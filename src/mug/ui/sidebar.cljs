@@ -23,13 +23,14 @@
       (if playing? "stop" "play")]]))
 
 (defn- sample-rate []
-  [:label {:class "db pa3 bb-ns b--dark-gray code f6"}
-   "sample rate"
-   [:select {:class "db w-100 mt2 pa2 code f5 ba br0 b--gray bg-near-black light-gray pointer"
-             :value @(rf/subscribe [::subs/rate])
-             :on-change #(rf/dispatch [::events/set-rate (js/parseInt (.. % -target -value))])}
-    (for [rate rates]
-      ^{:key rate} [:option {:value rate} (str rate " Hz")])]])
+  (let [native @(rf/subscribe [::subs/native-rate])]
+    [:label {:class "db pa3 bb-ns b--dark-gray code f6"}
+     "sample rate"
+     [:select {:class "db w-100 mt2 pa2 code f5 ba br0 b--gray bg-near-black light-gray pointer"
+               :value @(rf/subscribe [::subs/rate])
+               :on-change #(rf/dispatch [::events/set-rate (js/parseInt (.. % -target -value))])}
+      (for [rate rates]
+        ^{:key rate} [:option {:value rate} (str rate " Hz" (when (= rate native) " · native"))])]]))
 
 (defn- volume []
   (let [value @(rf/subscribe [::subs/volume])]

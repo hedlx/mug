@@ -22,8 +22,14 @@
         (has? cache index) (recur (inc index))
         :else false))))
 
-(defn put [cache start channels]
-  (assoc-in cache [:chunks (index-of cache start)] channels))
+(defn put [{:keys [size] :as cache} start channels]
+  (let [index (index-of cache start)
+        chunk-count (quot (.-length (first channels)) size)]
+    (reduce (fn [cache k]
+              (assoc-in cache [:chunks (+ index k)]
+                        (mapv #(.subarray % (* k size) (* (inc k) size)) channels)))
+            cache
+            (range chunk-count))))
 
 (defn put-spectrum [cache index view pixels]
   (assoc-in cache [:spectra index] {:view view :pixels pixels}))

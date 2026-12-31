@@ -11,7 +11,7 @@
 
 (defn load []
   {:symphony (ls-get "symphony" symphony)
-   :rate (js/parseInt (ls-get "rate" "8000"))
+   :rate (some-> (ls-get "rate" nil) js/parseInt)
    :volume (js/parseFloat (ls-get "volume" "1"))})
 
 (defn save [values]
