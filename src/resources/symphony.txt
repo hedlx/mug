@@ -29,15 +29,13 @@
 ;; Or use μG as synthesizer with stdlib help.
 ;; https://github.com/hedlx/mug/blob/master/src/mug/domain/stdlib.cljs
 (defsig supersaw [freq]
-    (s/add #(-> % (s/saw (- freq 1)) (s/gain 0.2))
-           #(-> % (s/saw freq)       (s/gain 0.2))
-           #(-> % (s/saw (+ freq 1)) (s/gain 0.2))
-           #(-> % (s/saw (/ freq 2)) (s/gain 0.3))))
+    (s/add (-> (s/saw (- freq 1)) (s/gain 0.2))
+           (-> (s/saw freq)       (s/gain 0.2))
+           (-> (s/saw (+ freq 1)) (s/gain 0.2))
+           (-> (s/saw (/ freq 2)) (s/gain 0.3))))
 
 (defsig low-wob [freq]
-    (s/add
-        #(let [g (-> % (s/sine (+ freq 1)) (/ 2))
-               shift (-> % (s/sine (+ (* freq 2) 1)))]
-            (-> % (s/sine freq shift) (s/gain g)))))
+    (s/mul (s/sine freq (s/sine (+ (* freq 2) 1)))
+           (-> (s/sine (+ freq 1)) (s/gain 0.5))))
 
 (def gen (low-wob 32))

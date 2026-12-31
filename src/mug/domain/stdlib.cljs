@@ -17,6 +17,9 @@
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
 (defn midi [n] (* 440 (Math/pow 2 (/ (- n 69) 12))))
 
+#_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
+(defn step [bpm division] (/ 240 bpm division))
+
 (defn- value [x fnt] (if (fn? x) (x fnt) x))
 (defn- cycles [freq shift fnt]
   (+ (* (norm (unwrap fnt)) freq) (/ (value shift fnt) (* 2 Math/PI))))
@@ -86,13 +89,23 @@
   ([drive input] (if (fn? input) (partial tanh$ drive input) (Math/tanh (* drive input))))
   ([input] (tanh 1 input)))
 
+(defn- combine [op opts]
+  (let [fs (to-array opts)
+        n (alength fs)]
+    (fn [fnt]
+      (loop [i 1
+             acc ((aget fs 0) fnt)]
+        (if (< i n)
+          (recur (inc i) (op acc ((aget fs i) fnt)))
+          acc)))))
+
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
 (defsig add [& opts]
-  (fn [fnt] (->> opts (map #(% fnt)) (reduce +))))
+  (combine #(+ %1 %2) opts))
 
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
 (defsig mul [& opts]
-  (fn [fnt] (->> opts (map #(% fnt)) (reduce *))))
+  (combine #(* %1 %2) opts))
 
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
 (defn stereo [left right] [left right])
@@ -112,7 +125,7 @@
     [(fn [fnt] (* (left fnt) (Math/cos (angle position fnt))))
      (fn [fnt] (* (right fnt) (Math/sin (angle position fnt))))]))
 
-(defn- seq$ [len freqs cums total osc args fnt]
+(defn- seq$ [len freqs cums total oscs fnt]
   (let [t (norm (unwrap fnt))
         n (count freqs)
         loop (Math/floor (/ t (* n len)))
@@ -120,21 +133,27 @@
         f (freqs i)]
     (if (pos? f)
       (let [cycles (+ (* loop total) (cums i) (* f (- t (* len (+ (* loop n) i)))))]
-        (apply osc (with-meta (fn [] (* (/ cycles f) @rate)) {:fnt true}) f args))
+        ((oscs i) (with-meta (fn [] (* (/ cycles f) @rate)) {:fnt true})))
       0)))
 (defn- hold [pattern]
   (rest (reductions #(if (some? %2) %2 %1) (last (filter some? pattern)) pattern)))
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
 (defn seq [len pattern osc & args]
   (let [freqs (mapv #(or % 0) (hold pattern))
-        cums (vec (reductions + 0 (map #(* % len) freqs)))]
-    (partial seq$ len freqs cums (peek cums) osc args)))
+        cums (vec (reductions + 0 (map #(* % len) freqs)))
+        total (peek cums)
+        oscs (mapv #(when (pos? %) (apply osc % args)) freqs)]
+    (fn [fnt] (seq$ len freqs cums total oscs fnt))))
 
 (defn- gate-on? [x] (and x (not= x 0)))
 (defn- gate-edges [len on? width t]
   (let [n (count on?)
         i (Math/floor (/ t len))
-        k (some #(when (on? (mod % n)) %) (range i (max -1 (- i n)) -1))]
+        stop (max -1 (- i n))
+        k (loop [k i]
+            (cond (<= k stop) nil
+                  (on? (mod k n)) k
+                  :else (recur (dec k))))]
     (when k [(* k len) (* (+ k width) len)])))
 (defn- gate$ [edges fnt]
   (let [t (norm (unwrap fnt))
@@ -153,10 +172,11 @@
         :else s))
 (defn- adsr-level [edges a d s r depth t]
   (if-let [[on off] (when (pos? depth) (edges t))]
-    (let [l0 (adsr-level edges a d s r (dec depth) (- on 1e-9))]
+    (let [x (if (< t off) (- t on) (- off on))
+          l0 (if (< x a) (adsr-level edges a d s r (dec depth) (- on 1e-9)) 0)]
       (if (< t off)
-        (attack-decay a d s l0 (- t on))
-        (* (attack-decay a d s l0 (- off on)) (if (pos? r) (max 0 (- 1 (/ (- t off) r))) 0))))
+        (attack-decay a d s l0 x)
+        (* (attack-decay a d s l0 x) (if (pos? r) (max 0 (- 1 (/ (- t off) r))) 0))))
     0))
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
 (defsig adsr [a d s r gate]
@@ -166,7 +186,7 @@
 
 (def ^:private cache-size 65536)
 (defn- fnt-at [x] (with-meta (fn [] x) {:fnt true}))
-(defn- recursive [size warm step]
+(defn- recursive [size block warm step]
   (let [st (js/Float64Array. size)
         keys (.fill (js/Float64Array. cache-size) js/NaN)
         vals (js/Float64Array. cache-size)
@@ -176,11 +196,13 @@
             slot (mod t cache-size)]
         (if (== (aget keys slot) t)
           (aget vals slot)
-          (let [w (Math/round (* warm @rate))
-                start (* w (Math/floor (/ t w)))
+          (let [b (Math/round (* block @rate))
+                start (* b (Math/floor (/ t b)))
                 from (if (and (== t (inc @last)) (not= t start))
                        t
-                       (do (.fill st 0) (if (neg? t) (- start w) (max 0 (- start w)))))]
+                       (let [w (Math/round (* (warm start) @rate))]
+                         (.fill st 0)
+                         (if (neg? t) (- start w) (max 0 (- start w)))))]
             (loop [x from]
               (let [y (step st (fnt-at x))]
                 (when (>= x start)
@@ -190,13 +212,22 @@
                   (recur (inc x))
                   (do (vreset! last t) y))))))))))
 
-(defn- svf-step [mode cutoff q input st fnt]
-  (let [fc (min (* 0.49 @rate) (max 1 (if (fn? cutoff) (cutoff fnt) cutoff)))
+(defn- svf-coefs! [coefs cutoff q]
+  (let [fc (min (* 0.49 @rate) (max 1 cutoff))
         g (Math/tan (/ (* Math/PI fc) @rate))
-        k (/ 1 (if (fn? q) (q fnt) q))
+        k (/ 1 q)
         a1 (/ 1 (+ 1 (* g (+ g k))))
-        a2 (* g a1)
-        a3 (* g a2)
+        a2 (* g a1)]
+    (doto coefs
+      (aset 0 k)
+      (aset 1 a1)
+      (aset 2 a2)
+      (aset 3 (* g a2)))))
+(defn- svf-step [low? coefs input st fnt]
+  (let [k (aget coefs 0)
+        a1 (aget coefs 1)
+        a2 (aget coefs 2)
+        a3 (aget coefs 3)
         v0 (input fnt)
         ic1 (aget st 0)
         ic2 (aget st 1)
@@ -205,15 +236,19 @@
         v2 (+ ic2 (* a2 ic1) (* a3 v3))]
     (aset st 0 (- (* 2 v1) ic1))
     (aset st 1 (- (* 2 v2) ic2))
-    (case mode
-      :low v2
-      :high (- v0 (* k v1) v2))))
-(defn- svf-warm [cutoff q]
-  (let [fc (if (fn? cutoff) 20 (max 20 cutoff))
-        q (if (fn? q) 10 q)]
-    (min 2 (max 0.01 (/ (* 40 q) (* 2 Math/PI fc))))))
+    (if low? v2 (- v0 (* k v1) v2))))
+(defn- svf-warm [fc q]
+  (min 2 (max 0.01 (/ (* 40 q) (* 2 Math/PI (max 20 fc))))))
 (defn- svf [mode cutoff q input]
-  (recursive 2 (svf-warm cutoff q) (partial svf-step mode cutoff q input)))
+  (let [low? (= mode :low)
+        coefs (js/Float64Array. 4)]
+    (if (or (fn? cutoff) (fn? q))
+      (recursive 2 0.1
+                 #(svf-warm (value cutoff (fnt-at %)) (value q (fnt-at %)))
+                 (fn [st fnt] (svf-step low? (svf-coefs! coefs (value cutoff fnt) (value q fnt)) input st fnt)))
+      (let [w (svf-warm cutoff q)]
+        (svf-coefs! coefs cutoff q)
+        (recursive 2 w (constantly w) (fn [st fnt] (svf-step low? coefs input st fnt)))))))
 
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
 (defsig lpf
