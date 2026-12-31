@@ -184,71 +184,92 @@
     (when-not edges (throw (ex-info "adsr: gate must be made by gate" {})))
     #(adsr-level edges a d s r 16 (norm (unwrap %)))))
 
-(def ^:private cache-size 65536)
+(def ^:private svf-block 0.05)
+(def ^:private svf-nepers 20)
+(def ^:private svf-max-warm 2)
+(def ^:private svf-kept 48)
+
 (defn- fnt-at [x] (with-meta (fn [] x) {:fnt true}))
-(defn- recursive [size block warm step]
-  (let [st (js/Float64Array. size)
-        keys (.fill (js/Float64Array. cache-size) js/NaN)
-        vals (js/Float64Array. cache-size)
-        last (volatile! js/NaN)]
+(defn- svf-g [r fc] (Math/tan (/ (* Math/PI (min (* 0.49 r) (max 1 fc))) r)))
+(defn- svf-k [q] (/ 1 (max 0.01 q)))
+(defn- svf-decay [g k]
+  (if (< k 2)
+    (* 0.5 (Math/log (/ (+ 1 (* g k) (* g g)) (+ (- 1 (* g k)) (* g g)))))
+    (let [p (/ (+ (- k) (Math/sqrt (- (* k k) 4))) 2)]
+      (- (Math/log (Math/abs (/ (+ 1 (* g p)) (- 1 (* g p)))))))))
+
+(defn- svf-run [high? xs gs ks from to dir st out]
+  (loop [i from
+         ic1 (aget st 0)
+         ic2 (aget st 1)]
+    (if (== i to)
+      (do (aset st 0 ic1) (aset st 1 ic2))
+      (let [g (aget gs i)
+            k (aget ks i)
+            v0 (aget xs i)
+            a1 (/ 1 (+ 1 (* g (+ g k))))
+            a2 (* g a1)
+            a3 (* g a2)
+            v3 (- v0 ic2)
+            v1 (+ (* a1 ic1) (* a2 v3))
+            v2 (+ ic2 (* a2 ic1) (* a3 v3))]
+        (when out (aset out i (if high? (- v0 (* k v1) v2) v2)))
+        (recur (+ i dir) (- (* 2 v1) ic1) (- (* 2 v2) ic2))))))
+
+(defn- svf [mode cutoff q input]
+  (let [r @rate
+        b (Math/round (* r svf-block))
+        cap (Math/round (* r svf-max-warm))
+        high? (= mode :high)
+        const? (not (or (fn? cutoff) (fn? q)))
+        g0 (when const? (svf-g r cutoff))
+        k0 (when const? (svf-k q))
+        d0 (when const? (svf-decay g0 k0))
+        sample! (fn [xs gs ks i x]
+                  (let [f (fnt-at x)]
+                    (aset xs i (input f))
+                    (aset gs i (if const? g0 (svf-g r (value cutoff f))))
+                    (aset ks i (if const? k0 (svf-k (value q f))))))
+        blocks (js/Map.)
+        wx (js/Float64Array. cap)
+        wg (js/Float64Array. cap)
+        wk (js/Float64Array. cap)
+        st (js/Float64Array. 2)
+        warm! (fn [start]
+                (loop [i 0
+                       acc 0]
+                  (let [x (- start i 1)]
+                    (if (or (>= acc svf-nepers) (>= i cap) (and (>= start 0) (neg? x)))
+                      i
+                      (let [j (Math/floor (/ x b))
+                            o (- x (* j b))]
+                        (if-let [prev (.get blocks j)]
+                          (do (aset wx i (aget (.-xs prev) o))
+                              (aset wg i (aget (.-gs prev) o))
+                              (aset wk i (aget (.-ks prev) o)))
+                          (sample! wx wg wk i x))
+                        (recur (inc i) (+ acc (or d0 (svf-decay (aget wg i) (aget wk i))))))))))
+        compute! (fn [j]
+                   (let [start (* j b)
+                         xs (js/Float64Array. b)
+                         gs (js/Float64Array. b)
+                         ks (js/Float64Array. b)
+                         out (js/Float64Array. b)]
+                     (dotimes [i b] (sample! xs gs ks i (+ start i)))
+                     (let [w (warm! start)]
+                       (.fill st 0)
+                       (svf-run high? wx wg wk (dec w) -1 -1 st nil)
+                       (svf-run high? xs gs ks 0 b 1 st out))
+                     (let [block #js {:xs xs :gs gs :ks ks :out out}]
+                       (.set blocks j block)
+                       (when (> (.-size blocks) svf-kept)
+                         (.delete blocks (.-value (.next (.keys blocks)))))
+                       block)))]
     (fn [fnt]
       (let [t (Math/floor (unwrap fnt))
-            slot (mod t cache-size)]
-        (if (== (aget keys slot) t)
-          (aget vals slot)
-          (let [b (Math/round (* block @rate))
-                start (* b (Math/floor (/ t b)))
-                from (if (and (== t (inc @last)) (not= t start))
-                       t
-                       (let [w (Math/round (* (warm start) @rate))]
-                         (.fill st 0)
-                         (if (neg? t) (- start w) (max 0 (- start w)))))]
-            (loop [x from]
-              (let [y (step st (fnt-at x))]
-                (when (>= x start)
-                  (aset keys (mod x cache-size) x)
-                  (aset vals (mod x cache-size) y))
-                (if (< x t)
-                  (recur (inc x))
-                  (do (vreset! last t) y))))))))))
-
-(defn- svf-coefs! [coefs cutoff q]
-  (let [fc (min (* 0.49 @rate) (max 1 cutoff))
-        g (Math/tan (/ (* Math/PI fc) @rate))
-        k (/ 1 q)
-        a1 (/ 1 (+ 1 (* g (+ g k))))
-        a2 (* g a1)]
-    (doto coefs
-      (aset 0 k)
-      (aset 1 a1)
-      (aset 2 a2)
-      (aset 3 (* g a2)))))
-(defn- svf-step [low? coefs input st fnt]
-  (let [k (aget coefs 0)
-        a1 (aget coefs 1)
-        a2 (aget coefs 2)
-        a3 (aget coefs 3)
-        v0 (input fnt)
-        ic1 (aget st 0)
-        ic2 (aget st 1)
-        v3 (- v0 ic2)
-        v1 (+ (* a1 ic1) (* a2 v3))
-        v2 (+ ic2 (* a2 ic1) (* a3 v3))]
-    (aset st 0 (- (* 2 v1) ic1))
-    (aset st 1 (- (* 2 v2) ic2))
-    (if low? v2 (- v0 (* k v1) v2))))
-(defn- svf-warm [fc q]
-  (min 2 (max 0.01 (/ (* 40 q) (* 2 Math/PI (max 20 fc))))))
-(defn- svf [mode cutoff q input]
-  (let [low? (= mode :low)
-        coefs (js/Float64Array. 4)]
-    (if (or (fn? cutoff) (fn? q))
-      (recursive 2 0.1
-                 #(svf-warm (value cutoff (fnt-at %)) (value q (fnt-at %)))
-                 (fn [st fnt] (svf-step low? (svf-coefs! coefs (value cutoff fnt) (value q fnt)) input st fnt)))
-      (let [w (svf-warm cutoff q)]
-        (svf-coefs! coefs cutoff q)
-        (recursive 2 w (constantly w) (fn [st fnt] (svf-step low? coefs input st fnt)))))))
+            j (Math/floor (/ t b))
+            block (or (.get blocks j) (compute! j))]
+        (aget (.-out block) (- t (* j b)))))))
 
 #_{:clj-kondo/ignore [:clojure-lsp/unused-public-var]}
 (defsig lpf
