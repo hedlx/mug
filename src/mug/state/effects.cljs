@@ -39,8 +39,6 @@
    (synth/stop manual-context)
    (sess/sess-paused!)))
 
-(rf/reg-fx ::grab #(synth/grab manual-context))
-(rf/reg-fx ::release #(synth/release manual-context %))
 (rf/reg-fx ::apply-volume #(synth/set-volume manual-context %))
 
 (rf/reg-fx

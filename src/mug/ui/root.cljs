@@ -1,5 +1,7 @@
 (ns mug.ui.root
   (:require [re-frame.core :as rf]
+            [mug.context :refer [manual-context]]
+            [mug.pool :as pool]
             [mug.state.subs :as subs]
             [mug.ui.editor :refer [editor]]
             [mug.ui.icons :as icons]
@@ -20,7 +22,7 @@
   [:div {:class "bg-near-black silver flex flex-column flex-row-ns vh-100 w-100"}
    [sidebar]
    [:div {:class "flex-auto flex flex-column overflow-hidden"}
-    [spectrogram]
+    [spectrogram {:ctx manual-context :on-view pool/view! :on-visible pool/visible!}]
     [:div {:class "flex-auto flex overflow-hidden"}
      [editor]
      [params]]

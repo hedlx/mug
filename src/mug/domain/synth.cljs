@@ -128,6 +128,12 @@
           (swap! ctx assoc :position seconds :queued-until (+ queue-end (/ size sample-rate)))))
       (swap! ctx assoc :position seconds))))
 
+(def glide-seconds 0.033)
+(defn glide [ctx target ms elapsed]
+  (let [current (position ctx ms)
+        pull (- 1 (Math/exp (/ (- elapsed) glide-seconds)))]
+    (move ctx (+ current (* pull (- target current))))))
+
 (defn release [ctx seconds]
   (swap! ctx assoc :position seconds)
   (if (:grabbed-playing @ctx) (start ctx) (clear ctx)))
