@@ -1,26 +1,8 @@
-(ns mug.domain.params
+(ns mug.source.params
   (:require [cljs.tools.reader.edn :as edn]
             [cljs.tools.reader.impl.utils :refer [whitespace?]]
             [cljs.tools.reader.reader-types :as rt]
             [clojure.string :as string]))
-
-(defonce declared (atom []))
-(defonce overrides (atom {}))
-
-(defn reset [values]
-  (reset! declared [])
-  (reset! overrides values))
-
-(defn- infer [value {:keys [options]}]
-  (cond
-    options :select
-    (boolean? value) :toggle
-    :else :slider))
-
-(defn declare! [name value opts span]
-  (let [value (get @overrides (str name) value)]
-    (swap! declared conj (merge {:type (infer value opts)} opts {:name (str name) :value value :span span}))
-    value))
 
 (defn- offset [source line column]
   (->> (string/split source #"\n" -1)

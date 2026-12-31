@@ -1,4 +1,4 @@
-(ns mug.domain.clock)
+(ns mug.transport.clock)
 
 (def lead 0.05)
 (def snap 0.1)

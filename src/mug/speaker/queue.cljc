@@ -1,4 +1,4 @@
-(ns mug.domain.buffer)
+(ns mug.speaker.queue)
 
 (def empty-buffer {:chunks [] :offset 0 :size 0 :requested? false})
 

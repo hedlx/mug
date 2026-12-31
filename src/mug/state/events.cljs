@@ -1,6 +1,6 @@
 (ns mug.state.events
   (:require [re-frame.core :as rf]
-            [mug.domain.params :as params]
+            [mug.source.params :as params]
             [mug.state.db :as db]
             [mug.state.effects :as fx]))
 

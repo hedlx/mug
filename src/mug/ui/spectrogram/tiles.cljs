@@ -1,6 +1,6 @@
 (ns mug.ui.spectrogram.tiles
-  (:require [mug.domain.chunks :as chunks]
-            [mug.domain.spectrum :as spectrum]))
+  (:require [mug.scheduler.cache :as chunks]
+            [mug.spectrogram.spectrum :as spectrum]))
 
 (def max-tiles 60)
 (def fill-margin-seconds 0.5)

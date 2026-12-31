@@ -1,9 +1,10 @@
-(ns mug.domain.synth
-  (:require [mug.domain.chunks :as chunks]
-            [mug.domain.clock :as clock]
-            [mug.domain.render :as render]))
+(ns mug.transport.main
+  (:require [mug.scheduler.cache :as chunks]
+            [mug.transport.clock :as clock]
+            [mug.transport.request :as request]))
 
-(def renderer-url "js/playback/playback.js")
+(def resampler-url "js/resampler/resampler.js")
+(def speaker-url "js/speaker/speaker.js")
 
 (defn- create-audio-ctx []
   (if js/window.AudioContext.
@@ -15,7 +16,7 @@
       (:ctx (swap! ctx assoc :ctx (create-audio-ctx)))))
 
 (defn- load-worklet [audio-ctx]
-  (.then (-> audio-ctx (.-audioWorklet) (.addModule "js/worklet/worklet.js")) (fn [] audio-ctx)))
+  (.then (-> audio-ctx (.-audioWorklet) (.addModule speaker-url)) (fn [] audio-ctx)))
 
 (defn native-rate [ctx]
   (.-sampleRate (audio-ctx ctx)))
@@ -37,24 +38,24 @@
         (-> .-onmessage (set! (fn [e] (on-req e node)))))
     node))
 
-(defn- make-renderer [node]
-  (let [renderer (js/Worker. renderer-url)
+(defn- make-resampler [node]
+  (let [resampler (js/Worker. resampler-url)
         channel (js/MessageChannel.)]
     (.postMessage (.-port node) #js {:port (.-port1 channel)} #js [(.-port1 channel)])
-    (.postMessage renderer #js {:port (.-port2 channel)} #js [(.-port2 channel)])
-    renderer))
+    (.postMessage resampler #js {:port (.-port2 channel)} #js [(.-port2 channel)])
+    resampler))
 
 (defn- send-render [ctx from to size]
-  (let [{:keys [renderer cache]} @ctx
-        {:keys [offset step left right]} (render/request cache from to size)]
-    (.postMessage renderer
+  (let [{:keys [resampler cache]} @ctx
+        {:keys [offset step left right]} (request/request cache from to size)]
+    (.postMessage resampler
                   #js {:offset offset :step step :size size :left left :right right}
                   #js [(.-buffer left) (.-buffer right)])))
 
 (defn- send-copy [ctx start size]
-  (let [{:keys [renderer cache]} @ctx
+  (let [{:keys [resampler cache]} @ctx
         [left right] (chunks/read cache start size)]
-    (.postMessage renderer
+    (.postMessage resampler
                   #js {:copy true :left left :right right}
                   #js [(.-buffer left) (.-buffer right)])))
 
@@ -110,14 +111,14 @@
                              (swap! ctx assoc
                                     :gain gain
                                     :node node
-                                    :renderer (make-renderer node)
+                                    :resampler (make-resampler node)
                                     :buffer-size (quot (.-sampleRate audio-ctx) 4)))))]
         (swap! ctx assoc :ready ready)
         ready)))
 
 (defn- clear [ctx]
-  (when-let [renderer (:renderer @ctx)]
-    (.postMessage renderer "CLEAR")))
+  (when-let [resampler (:resampler @ctx)]
+    (.postMessage resampler "CLEAR")))
 
 (defn- start [ctx]
   (let [{:keys [position] audio-ctx :ctx} @ctx]

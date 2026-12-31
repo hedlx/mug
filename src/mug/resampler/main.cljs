@@ -1,5 +1,5 @@
-(ns mug.playback
-  (:require [mug.domain.render :as render]))
+(ns mug.resampler.main
+  (:require [mug.resampler.sinc :as sinc]))
 
 (defonce output (atom nil))
 
@@ -7,7 +7,7 @@
   (.postMessage @output data transfer))
 
 (defn- on-render [^js data]
-  (let [channels (render/resample (.-offset data) (.-step data) (.-size data) (.-left data) (.-right data))]
+  (let [channels (sinc/resample (.-offset data) (.-step data) (.-size data) (.-left data) (.-right data))]
     (forward! channels (.map channels #(.-buffer %)))))
 
 (defn- on-copy [^js data]

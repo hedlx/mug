@@ -1,6 +1,6 @@
-(ns mug.domain.chunks)
+(ns mug.scheduler.cache)
 
-(def chunk-seconds 0.05)
+(def chunk-seconds 0.1)
 
 (defn empty-cache [version rate]
   {:version version :rate rate :size (Math/round (* rate chunk-seconds)) :chunks {} :spectra {}})
@@ -13,6 +13,10 @@
 
 (defn has? [cache index]
   (contains? (:chunks cache) index))
+
+(defn ahead [cache seconds limit]
+  (let [start (index-at cache seconds)]
+    (count (take-while (partial has? cache) (range start (+ start limit))))))
 
 (defn ready? [cache start length]
   (let [end (index-of cache (+ start length -1))]

@@ -7,7 +7,7 @@ mkdir -p prod/js
 cp -r resources/public/assets prod
 
 pnpm prod
-rm prod/js/manifest.edn prod/js/worker/manifest.edn prod/js/playback/manifest.edn
+rm prod/js/manifest.edn prod/js/generator/manifest.edn prod/js/spectrogram/manifest.edn prod/js/resampler/manifest.edn
 
 hashed() {
     sha=`sha256sum prod/$1/$2.$3 | cut -c -20`
@@ -15,17 +15,21 @@ hashed() {
     echo $2.${sha}.$3
 }
 
-worklet=`hashed js/worklet worklet js`
-grep -q js/worklet/worklet.js prod/js/app.js
-sed -i "s|js/worklet/worklet.js|js/worklet/${worklet}|" prod/js/app.js
+speaker=`hashed js/speaker speaker js`
+grep -q js/speaker/speaker.js prod/js/app.js
+sed -i "s|js/speaker/speaker.js|js/speaker/${speaker}|" prod/js/app.js
 
-worker=`hashed js/worker worker js`
-grep -q js/worker/worker.js prod/js/app.js
-sed -i "s|js/worker/worker.js|js/worker/${worker}|" prod/js/app.js
+generator=`hashed js/generator generator js`
+grep -q js/generator/generator.js prod/js/app.js
+sed -i "s|js/generator/generator.js|js/generator/${generator}|" prod/js/app.js
 
-playback=`hashed js/playback playback js`
-grep -q js/playback/playback.js prod/js/app.js
-sed -i "s|js/playback/playback.js|js/playback/${playback}|" prod/js/app.js
+spectrogram=`hashed js/spectrogram spectrogram js`
+grep -q js/spectrogram/spectrogram.js prod/js/app.js
+sed -i "s|js/spectrogram/spectrogram.js|js/spectrogram/${spectrogram}|" prod/js/app.js
+
+resampler=`hashed js/resampler resampler js`
+grep -q js/resampler/resampler.js prod/js/app.js
+sed -i "s|js/resampler/resampler.js|js/resampler/${resampler}|" prod/js/app.js
 
 app=`hashed js app js`
 monaco=`hashed js monaco js`

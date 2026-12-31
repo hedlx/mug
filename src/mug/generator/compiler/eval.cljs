@@ -1,4 +1,4 @@
-(ns mug.domain.eval
+(ns mug.generator.compiler.eval
   (:require [cljs.analyzer :as ana]
             [cljs.js :refer [empty-state eval-str js-eval]]
             [clojure.string :as string]))

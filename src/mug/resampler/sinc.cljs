@@ -1,5 +1,4 @@
-(ns mug.domain.render
-  (:require [mug.domain.chunks :as chunks]))
+(ns mug.resampler.sinc)
 
 (def taps 8)
 (defn- weight [x cutoff]
@@ -20,24 +19,6 @@
         k (Math/floor position)
         a (aget weights k)]
     (+ a (* (- position k) (- (aget weights (inc k)) a)))))
-
-(defn- sample-span [rate from to]
-  [(- (Math/floor (* rate (min from to))) taps)
-   (+ (Math/ceil (* rate (max from to))) taps 1)])
-
-(defn ready? [cache from to]
-  (let [[start end] (sample-span (:rate cache) from to)]
-    (chunks/ready? cache start (- end start))))
-
-(defn request [cache from to size]
-  (let [rate (:rate cache)
-        [start end] (sample-span rate from to)
-        [left right] (chunks/read cache start (- end start))]
-    {:offset (- (* from rate) start)
-     :step (/ (* rate (- to from)) size)
-     :size size
-     :left left
-     :right right}))
 
 (defn resample [offset step size left right]
   (let [cutoff (min 1 (/ 1 (Math/abs step)))

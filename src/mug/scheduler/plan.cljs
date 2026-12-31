@@ -1,33 +1,29 @@
-(ns mug.pool
-  (:require [goog.functions :as gfuncs]
-            [mug.domain.chunks :as chunks]
-            [mug.domain.render :as render]
-            [mug.domain.spectrum :as spectrum]))
+(ns mug.scheduler.plan
+  (:require [mug.scheduler.cache :as chunks]
+            [mug.spectrogram.spectrum :as spectrum]
+            [mug.transport.request :as request]))
 
-(def worker-url "js/worker/worker.js")
-(def bootstrap-path "js/bootstrap")
 (def reach (Math/ceil (/ 15 chunks/chunk-seconds)))
 (def swap-seconds 1)
-(def tick-ms 50)
-(def max-workers 4)
-(def evaluate-ms 100)
 (def initial-rate 8000)
 (def render-batch 4)
+(def ahead-ratio 3)
+(def swap-chunks (Math/ceil (/ swap-seconds chunks/chunk-seconds)))
+(def job-smoothing 0.2)
+(def stuck-ms 10000)
 
-(defonce hooks (atom nil))
-(defonce workers (atom {}))
-(defonce compiler (atom nil))
-(defonce state
-  (atom {:workers {}
-         :requested 0
-         :position 0
-         :visible 0
-         :live (chunks/empty-cache nil initial-rate)
-         :next nil
-         :replies {}}))
-
-(defn- url [path]
-  (.-href (js/URL. path js/document.baseURI)))
+(def initial
+  {:workers {}
+   :painter {:job nil}
+   :requested 0
+   :now 0
+   :job-ms 0
+   :playing? false
+   :position 0
+   :visible 0
+   :live (chunks/empty-cache nil initial-rate)
+   :next nil
+   :replies {}})
 
 (defn- target-key [s]
   (if (:next s) :next :live))
@@ -36,9 +32,20 @@
   (get s (target-key s)))
 
 (defn- outward [center step]
-  (if (odd? step)
-    (+ center (quot (inc step) 2))
-    (- center (quot step 2))))
+  (let [group (quot step (inc ahead-ratio))
+        slot (mod step (inc ahead-ratio))]
+    (if (< slot ahead-ratio)
+      (+ center (* ahead-ratio group) slot)
+      (- center (inc group)))))
+
+(defn- forward [center lead step]
+  (let [ahead (- (inc reach) lead)]
+    (if (< step ahead)
+      (+ center lead step)
+      (- center (inc (- step ahead))))))
+
+(defn- lead-of [{:keys [playing? job-ms]}]
+  (if playing? (Math/ceil (/ job-ms 1000 chunks/chunk-seconds)) 0))
 
 (defn- pick [n tasks steps task-at]
   (loop [tasks tasks
@@ -76,40 +83,55 @@
                 {:type "spectrum" :version version :index index :view view :columns columns
                  :start start :rate rate :samples (chunks/read-mono cache start length)})))
 
-(defn- schedule [{:keys [workers position view visible] :as s}]
+(defn- around [center order task-at]
+  #(let [index (order %)]
+     (when (and (not (neg? index)) (<= (Math/abs (- index center)) reach))
+       (task-at index))))
+
+(defn- order [playing? center lead]
+  (if playing? (partial forward center lead) (partial outward center)))
+
+(defn- schedule [{:keys [workers painter position view visible playing? now] :as s}]
   (let [{:keys [version] :as cache} (target s)
         ids (vec (idle workers version))
-        n (count ids)
+        paint? (and version (nil? (:job painter)))
         center (chunks/index-at cache position)
-        inputs [center view visible workers]]
-    (if (or (zero? n) (settled? s cache inputs))
+        lead (lead-of s)
+        inputs [center lead playing? view visible workers painter]]
+    (if (or (and (empty? ids) (not paint?)) (settled? s cache inputs))
       [s []]
       (let [rendering (busy workers :render version)
-            analysing (busy workers :spectrum version)
             render? #(not (or (rendering (block-of %)) (chunks/has? cache %)))
             spectrum? #(and view
                             (<= (Math/abs (- % center)) (Math/ceil (/ visible chunks/chunk-seconds)))
-                            (not (analysing %))
                             (not (chunks/spectrum cache % view))
                             (analysable? cache view %))
+            steps (* (inc ahead-ratio) reach)
             urgent (if (:next s)
-                     (pick n [] (Math/ceil (/ swap-seconds chunks/chunk-seconds))
-                           #(let [index (+ center %)] (when (render? index) [:render (block-of index)])))
+                     (pick (count ids) [] (inc swap-chunks)
+                           #(let [index (+ center lead %)] (when (render? index) [:render (block-of index)])))
                      [])
-            tasks (pick n urgent (dec (* 2 reach))
-                        #(let [index (outward center %)]
-                           (cond
-                             (neg? index) nil
-                             (render? index) [:render (block-of index)]
-                             (spectrum? index) [:spectrum index])))
-            jobs (map vector ids tasks)]
-        [(reduce (fn [s [id [kind index]]] (assoc-in s [:workers id :job] [kind version index]))
-                 (assoc s :settled (when (empty? tasks) {:cache cache :inputs inputs}))
-                 jobs)
-         (mapv (fn [[id task]] [:post id (job cache view task)]) jobs)]))))
+            renders (pick (count ids) urgent steps
+                          (around center (order playing? center lead) #(when (render? %) [:render (block-of %)])))
+            paints (if paint?
+                     (pick 1 [] steps (around center (order playing? center 0) #(when (spectrum? %) [:spectrum %])))
+                     [])
+            jobs (map vector ids renders)]
+        [(cond-> (reduce (fn [s [id [kind index]]] (update-in s [:workers id] assoc :job [kind version index] :since now))
+                         (assoc s :settled (when (and (empty? renders) (empty? paints)) {:cache cache :inputs inputs}))
+                         jobs)
+           (seq paints) (assoc-in [:painter :job] (first paints)))
+         (cond-> (mapv (fn [[id task]] [:post id (job cache view task)]) jobs)
+           (seq paints) (conj [:paint (job cache view (first paints))]))]))))
+
+(defn- caught-up? [live next position]
+  (>= (chunks/ahead next position swap-chunks)
+      (chunks/ahead live position swap-chunks)))
 
 (defn- promote [{:keys [live next position] :as s}]
-  (if (and next (or (nil? (:version live)) (render/ready? next position (+ position swap-seconds))))
+  (if (and next (or (nil? (:version live))
+                    (request/ready? next position (+ position swap-seconds))
+                    (caught-up? live next position)))
     (assoc s :live next :next nil)
     s))
 
@@ -148,16 +170,27 @@
                          success? (assoc-in [:workers id :version] version)
                          (and success? (newer? s version)) (activate version rate))))))
 
-(defn- on-chunk [s id {:keys [version start left right]}]
-  (schedule (promote (cond-> (assoc-in s [:workers id :job] nil)
-                       (= version (:version (target s))) (update (target-key s) chunks/put start [left right])))))
+(defn- measure [job-ms ms]
+  (if (pos? job-ms) (+ job-ms (* job-smoothing (- ms job-ms))) ms))
 
-(defn- on-spectrum [s id {:keys [version index view pixels]}]
+(defn- finish [s id]
+  (let [since (get-in s [:workers id :since])]
+    (cond-> (update-in s [:workers id] assoc :job nil :since nil)
+      since (update :job-ms measure (- (:now s) since)))))
+
+(defn- on-chunk [s id {:keys [version start left right]}]
+  (schedule (promote (reduce (fn [s k]
+                               (cond-> s
+                                 (= version (get-in s [k :version])) (update k chunks/put start [left right])))
+                             (finish s id)
+                             [:live :next]))))
+
+(defn- on-spectrum [s {:keys [version index view pixels]}]
   (schedule (promote (reduce (fn [s k]
                                (cond-> s
                                  (and (= view (:view s)) (= version (get-in s [k :version])))
                                  (update k chunks/put-spectrum index view pixels)))
-                             (assoc-in s [:workers id :job] nil)
+                             (assoc-in s [:painter :job] nil)
                              [:live :next]))))
 
 (defn- on-view [s view]
@@ -167,11 +200,34 @@
 (defn- on-visible [s seconds]
   (schedule (assoc s :visible seconds)))
 
-(defn- on-tick [s position]
-  (schedule (promote (prune (assoc s :position position)))))
+(defn- playing? [{:keys [position tick]} now]
+  (when tick
+    (let [elapsed (/ (- now (:now tick)) 1000)]
+      (and (pos? elapsed)
+           (< 0.5 (/ (- position (:position tick)) elapsed) 2)))))
 
-(defn- step [s [kind & args]]
-  (case kind
+(defn- stuck [{:keys [workers now]}]
+  (keep (fn [[id {:keys [job since]}]] (when (and job (> (- now since) stuck-ms)) id)) workers))
+
+(defn- restart [[s fx] ids]
+  [(reduce (fn [s id] (assoc-in s [:workers id] {:version nil :job nil :since nil})) s ids)
+   (into fx (map (fn [id] [:respawn id])) ids)])
+
+(defn- on-tick [s position]
+  (let [s (-> s
+              (assoc :position position)
+              (assoc :playing? (boolean (playing? (assoc s :position position) (:now s))))
+              (assoc :tick {:position position :now (:now s)}))
+        ids (stuck s)]
+    (if (seq ids)
+      (let [[s fx] (restart [s []] ids)
+            [s more] (schedule (promote (prune s)))]
+        [s (into fx more)])
+      (schedule (promote (prune s))))))
+
+(defn step [s [kind & args] now]
+  (let [s (assoc s :now now)]
+    (case kind
     :evaluate (apply on-evaluate s args)
     :compiled (apply on-compiled s args)
     :ready (apply on-ready s args)
@@ -180,49 +236,4 @@
     :view (apply on-view s args)
     :visible (apply on-visible s args)
     :tick (apply on-tick s args)
-    [s nil]))
-
-(defn- perform! [[kind & args]]
-  (case kind
-    :post (let [[id {:keys [samples] :as message}] args]
-            (.postMessage (@workers id) (clj->js message) (if samples #js [(.-buffer samples)] #js [])))
-    :compile (.postMessage @compiler (clj->js (first args)))
-    :broadcast (doseq [worker (vals @workers)] (.postMessage worker (clj->js (first args))))
-    :reply (let [[reply result] args] (reply result))))
-
-(defn- dispatch! [event]
-  (let [before @state
-        [after fx] (step before event)]
-    (reset! state after)
-    (when-not (identical? (:live before) (:live after))
-      ((:on-live @hooks) (:live after)))
-    (run! perform! fx)))
-
-(defn- spawn [on-message]
-  (doto (js/Worker. (url worker-url))
-    (.addEventListener "message"
-                       (fn [e]
-                         (let [{:keys [type] :as message} (js->clj (.-data e) :keywordize-keys true)]
-                           (dispatch! (on-message (keyword type) message)))))))
-
-(defn start! [callbacks]
-  (when (empty? @workers)
-    (let [ids (range (min max-workers (max 1 (dec (or js/navigator.hardwareConcurrency 2)))))]
-      (reset! hooks callbacks)
-      (reset! compiler (spawn (fn [type message] [type message])))
-      (reset! workers (into {} (map (fn [id] [id (spawn (fn [type message] [type id message]))])) ids))
-      (swap! state assoc :workers (into {} (map (fn [id] [id {:version nil :job nil}])) ids))
-      ((:on-live callbacks) (:live @state))
-      (js/setInterval #(dispatch! [:tick ((:position @hooks))]) tick-ms))))
-
-(def evaluate
-  (gfuncs/debounce
-   (fn [source rate values reply]
-     (dispatch! [:evaluate {:type "compile" :source source :rate rate :values (pr-str values) :bootstrap (url bootstrap-path)} reply]))
-   evaluate-ms))
-
-(defn view! [view]
-  (dispatch! [:view view]))
-
-(defn visible! [seconds]
-  (dispatch! [:visible seconds]))
+    [s nil])))

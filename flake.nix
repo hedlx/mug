@@ -42,6 +42,7 @@
               ./resources
               ./deps.edn
               ./make-prod.sh
+              ./scripts
               ./package.json
               ./pnpm-lock.yaml
               ./pnpm-workspace.yaml
@@ -70,7 +71,7 @@
             export JAVA_TOOL_OPTIONS="-Duser.home=$HOME"
             cp -rL ${cljDeps}/. $HOME
             chmod -R u+w $HOME
-            patchShebangs make-prod.sh
+            patchShebangs make-prod.sh scripts
             ${script}
             runHook postBuild
           '';

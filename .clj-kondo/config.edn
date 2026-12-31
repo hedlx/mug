@@ -1,2 +1,2 @@
-{:lint-as {mug.domain.stdlibm/defsig clojure.core/defn
-           mug.domain.stdlibm/defparam clojure.core/def}}
+{:lint-as {mug.track.stdlibm/defsig clojure.core/defn
+           mug.track.stdlibm/defparam clojure.core/def}}

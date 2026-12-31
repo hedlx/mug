@@ -1,3 +1,3 @@
-(ns mug.gen)
+(ns mug.track.gen)
 
 (defonce current (atom (fn [_] 0)))

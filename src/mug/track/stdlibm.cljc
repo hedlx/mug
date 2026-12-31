@@ -1,4 +1,4 @@
-(ns mug.domain.stdlibm)
+(ns mug.track.stdlibm)
 
 (defn fnt? [x] (-> x (meta) (get :fnt false)))
 (defn channel [index x] (if (vector? x) (nth x index) x))
@@ -40,4 +40,4 @@
 (defmacro defparam [name value & {:as opts}]
   (when-not (or (number? value) (boolean? value) (keyword? value) (string? value))
     (throw (ex-info (str "defparam " name ": value must be a literal") {})))
-  `(def ~name (mug.domain.params/declare! '~name ~value ~opts ~(select-keys (meta &form) [:line :column]))))
+  `(def ~name (mug.track.params/declare! '~name ~value ~opts ~(select-keys (meta &form) [:line :column]))))

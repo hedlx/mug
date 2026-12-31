@@ -1,4 +1,4 @@
 (ns mug.symphony
-  (:require-macros [mug.domain.source :refer [inline]]))
+  (:require-macros [mug.source.inline :refer [inline]]))
 
 (def symphony (inline "resources/symphony.txt"))

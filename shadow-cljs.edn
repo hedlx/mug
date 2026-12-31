@@ -6,25 +6,30 @@
         :asset-path "js"
         :modules {:app {:init-fn mug.core/init!}}
         :release {:compiler-options {:optimizations :simple :output-wrapper false}}}
-  :worker {:target :browser
-           :output-dir "resources/public/js/worker"
-           :asset-path "js/worker"
-           :modules {:worker {:init-fn mug.worker/init! :web-worker true}}
-           :release {:compiler-options {:optimizations :simple :output-wrapper false}}}
-  :playback {:target :browser
-             :output-dir "resources/public/js/playback"
-             :asset-path "js/playback"
-             :modules {:playback {:init-fn mug.playback/init! :web-worker true}}
-             :release {:compiler-options {:optimizations :simple :output-wrapper false}}}
-  :worklet {:target :esm
+  :generator {:target :browser
+              :output-dir "resources/public/js/generator"
+              :asset-path "js/generator"
+              :modules {:generator {:init-fn mug.generator.main/init! :web-worker true}}
+              :release {:compiler-options {:optimizations :simple :output-wrapper false}}}
+  :spectrogram {:target :browser
+                :output-dir "resources/public/js/spectrogram"
+                :asset-path "js/spectrogram"
+                :modules {:spectrogram {:init-fn mug.spectrogram.main/init! :web-worker true}}
+                :release {:compiler-options {:optimizations :simple :output-wrapper false}}}
+  :resampler {:target :browser
+              :output-dir "resources/public/js/resampler"
+              :asset-path "js/resampler"
+              :modules {:resampler {:init-fn mug.resampler.main/init! :web-worker true}}
+              :release {:compiler-options {:optimizations :simple :output-wrapper false}}}
+  :speaker {:target :esm
             :runtime :custom
-            :output-dir "resources/public/js/worklet"
-            :modules {:worklet {:init-fn mug.worklet/init!}}}
+            :output-dir "resources/public/js/speaker"
+            :modules {:speaker {:init-fn mug.speaker.main/init!}}}
   :cli {:target :node-script
         :output-to "out/cli/render.js"
         :output-dir "out/cli/runtime"
         :main mug.cli/main}
   :bootstrap {:target :bootstrap
               :output-dir "resources/public/js/bootstrap"
-              :entries [mug.gen mug.domain.params mug.domain.stdlib mug.domain.stdlibm mug.domain.notes]
-              :macros [mug.domain.stdlibm]}}}
+              :entries [mug.track.gen mug.track.params mug.track.stdlib mug.track.stdlibm mug.track.notes]
+              :macros [mug.track.stdlibm]}}}

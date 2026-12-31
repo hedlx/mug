@@ -1,34 +1,34 @@
 (ns mug.state.effects
   (:require [cljs.reader :as reader]
             [re-frame.core :as rf]
-            [mug.context :refer [manual-context]]
-            [mug.domain.synth :as synth]
             [mug.media-session :as sess]
-            [mug.pool :as pool]
+            [mug.scheduler.main :as scheduler]
             [mug.share :as share]
-            [mug.storage :as storage]))
+            [mug.storage :as storage]
+            [mug.transport.context :refer [manual-context]]
+            [mug.transport.main :as transport]))
 
 (rf/reg-cofx ::saved #(assoc % :saved (storage/load)))
 (rf/reg-cofx ::link #(assoc % :link (share/open)))
-(rf/reg-cofx ::native-rate #(assoc % :native-rate (synth/native-rate manual-context)))
+(rf/reg-cofx ::native-rate #(assoc % :native-rate (transport/native-rate manual-context)))
 
 (rf/reg-fx ::save storage/save)
 
 (rf/reg-fx
  ::evaluate
  (fn [{:keys [source rate values on-success on-failure]}]
-   (pool/evaluate source
-                  rate
-                  values
-                  (fn [{:keys [warning failure params]}]
-                    (rf/dispatch (if failure
-                                   (conj on-failure failure)
-                                   (conj on-success warning (reader/read-string params))))))))
+   (scheduler/evaluate source
+                       rate
+                       values
+                       (fn [{:keys [warning failure params]}]
+                         (rf/dispatch (if failure
+                                        (conj on-failure failure)
+                                        (conj on-success warning (reader/read-string params))))))))
 
 (rf/reg-fx
  ::play
  (fn [{:keys [on-success]}]
-   (.then (synth/play manual-context)
+   (.then (transport/play manual-context)
           (fn []
             (sess/setup-media-session!)
             (sess/sess-playing!)
@@ -37,10 +37,10 @@
 (rf/reg-fx
  ::stop
  (fn []
-   (synth/stop manual-context)
+   (transport/stop manual-context)
    (sess/sess-paused!)))
 
-(rf/reg-fx ::apply-volume #(synth/set-volume manual-context %))
+(rf/reg-fx ::apply-volume #(transport/set-volume manual-context %))
 
 (rf/reg-fx
  ::download

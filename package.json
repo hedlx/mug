@@ -5,10 +5,10 @@
   "author": "hedlx team",
   "license": "MIT",
   "scripts": {
-    "monaco": "esbuild monaco=src/js/main.js editor.worker=monaco-editor/editor/editor.worker.js --bundle --minify --loader:.ttf=file",
-    "dev": "pnpm monaco --outdir=resources/public/js && shadow-cljs watch app worker playback worklet bootstrap",
-    "cli": "shadow-cljs --force-spawn compile cli && shadow-cljs --force-spawn release bootstrap --config-merge '{:output-dir \"out/cli/bootstrap\"}'",
-    "prod": "pnpm monaco --outdir=prod/js && shadow-cljs release app --config-merge '{:output-dir \"prod/js\"}' && shadow-cljs release worker --config-merge '{:output-dir \"prod/js/worker\"}' && shadow-cljs release playback --config-merge '{:output-dir \"prod/js/playback\"}' &&shadow-cljs release worklet --config-merge '{:output-dir \"prod/js/worklet\"}' &&shadow-cljs release bootstrap --config-merge '{:output-dir \"prod/js/bootstrap\"}'"
+    "monaco": "scripts/monaco.sh",
+    "dev": "scripts/dev.sh",
+    "cli": "scripts/cli.sh",
+    "prod": "scripts/prod.sh"
   },
   "dependencies": {
     "fflate": "^0.8.4",

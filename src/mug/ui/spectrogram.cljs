@@ -1,5 +1,5 @@
 (ns mug.ui.spectrogram
-  (:require [mug.domain.synth :as synth]
+  (:require [mug.transport.main :as transport]
             [mug.ui.sidebar :refer [header-height]]
             [mug.ui.spectrogram.paint :as paint]
             [mug.ui.spectrogram.tiles :as tiles]))
@@ -13,7 +13,7 @@
        (= position (:position drawn))))
 
 (defn- render! [canvas {:keys [ctx]} state ms]
-  (let [position (synth/position ctx ms)
+  (let [position (transport/position ctx ms)
         cache (:cache @ctx)
         width (.-width canvas)]
     (when (tiles/stale? (:view @state) cache)
@@ -49,7 +49,7 @@
 (defn- tick! [canvas {:keys [ctx] :as props} state ms]
   (let [{:keys [drag last-ms]} @state]
     (when drag
-      (synth/glide ctx (:target drag) ms (/ (- ms (or last-ms ms)) 1000))))
+      (transport/glide ctx (:target drag) ms (/ (- ms (or last-ms ms)) 1000))))
   (swap! state assoc :last-ms ms)
   (render! canvas props state ms))
 
@@ -69,7 +69,7 @@
         (.disconnect observer)
         (unwatch-pixel-ratio)
         (when drag
-          (synth/release ctx (:target drag)))
+          (transport/release ctx (:target drag)))
         (reset! state {})))))
 
 (defn- drag-to [{:keys [position from] :as drag} columns-per-second e]
@@ -81,15 +81,15 @@
         attach #(attach! % props state)
         start (fn [e]
                 (.setPointerCapture (.-currentTarget e) (.-pointerId e))
-                (synth/grab ctx)
-                (let [position (synth/position ctx)]
+                (transport/grab ctx)
+                (let [position (transport/position ctx)]
                   (swap! state assoc :drag {:from (.-clientX e) :position position :target position})))
         move (fn [e]
                (when (:drag @state)
                  (swap! state update :drag drag-to (get-in @state [:view :columns-per-second]) e)))
         end (fn [_]
               (when-let [{:keys [target]} (:drag @state)]
-                (synth/release ctx target)
+                (transport/release ctx target)
                 (swap! state dissoc :drag)))]
     (fn []
       [:div {:class "flex-none bb b--dark-gray" :style {:height header-height}}

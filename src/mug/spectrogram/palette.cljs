@@ -1,4 +1,4 @@
-(ns mug.domain.palette
+(ns mug.spectrogram.palette
   (:require [goog.math :as math]))
 
 (def min-db -80)

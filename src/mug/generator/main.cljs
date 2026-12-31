@@ -1,14 +1,13 @@
-(ns mug.worker
+(ns mug.generator.main
   (:require [cljs.js :refer [js-eval]]
             [cljs.reader :as reader]
-            [mug.domain.eval :refer [output]]
-            [mug.domain.notes]
-            [mug.domain.params :as params]
-            [mug.domain.samples :as samples]
-            [mug.domain.spectrum :as spectrum]
-            [mug.domain.stdlib :as std]
-            [mug.eval :as eval]
-            [mug.gen :as gen]
+            [mug.generator.compiler.eval :refer [output]]
+            [mug.generator.compiler.player :as player]
+            [mug.generator.samples :as samples]
+            [mug.track.gen :as gen]
+            [mug.track.notes]
+            [mug.track.params :as params]
+            [mug.track.stdlib :as std]
             [shadow.cljs.bootstrap.browser :as boot]))
 
 (defonce evaluate (atom nil))
@@ -44,7 +43,7 @@
 (defn- on-compile [{:keys [version bootstrap] :as message}]
   (reset! latest version)
   (when-not @evaluate
-    (reset! evaluate (eval/build {:init boot/init :load boot/load} bootstrap)))
+    (reset! evaluate (player/build {:init boot/init :load boot/load} bootstrap)))
   (swap! queue #(.then % (fn [] (run-source message)))))
 
 (defn- on-load [{:keys [version rate values js] :as message}]
@@ -65,11 +64,6 @@
     (reply {:type "chunk" :version version :start start :left left :right right}
            (distinct (map #(.-buffer ^js %) channels)))))
 
-(defn- on-spectrum [{:keys [version index view columns samples start rate]}]
-  (let [pixels (spectrum/paint samples start rate view columns)]
-    (reply {:type "spectrum" :version version :index index :view view :pixels pixels}
-           [(.-buffer pixels)])))
-
 (defn init! []
   (js/self.addEventListener
    "message"
@@ -79,5 +73,4 @@
          "compile" (on-compile message)
          "load" (on-load message)
          "render" (on-render message)
-         "spectrum" (on-spectrum message)
          nil)))))

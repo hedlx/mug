@@ -1,8 +1,8 @@
-(ns mug.domain.spectrum
+(ns mug.spectrogram.spectrum
   (:require ["fourier-transform$default" :as rfft]
             [goog.math :as math]
-            [mug.domain.chunks :as chunks]
-            [mug.domain.palette :as palette]))
+            [mug.spectrogram.palette :as palette]
+            [mug.scheduler.cache :as chunks]))
 
 (def min-freq 30)
 (def max-freq 20000)

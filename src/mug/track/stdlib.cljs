@@ -1,7 +1,7 @@
-(ns mug.domain.stdlib
+(ns mug.track.stdlib
   (:refer-clojure :exclude [seq])
-  (:require [mug.domain.stdlibm])
-  (:require-macros [mug.domain.stdlibm :refer [defsig]]))
+  (:require [mug.track.stdlibm])
+  (:require-macros [mug.track.stdlibm :refer [defsig]]))
 
 (defonce rate (atom 8000))
 (defn norm [t] (/ t @rate))

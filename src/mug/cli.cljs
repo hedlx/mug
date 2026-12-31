@@ -6,11 +6,11 @@
             ["worker_threads" :as threads]
             [cljs.reader :as reader]
             [clojure.string :as string]
-            [mug.domain.params :as params]
-            [mug.domain.samples :as samples]
-            [mug.domain.stdlib :as std]
-            [mug.eval :as eval]
-            [mug.gen :as gen]
+            [mug.generator.compiler.player :as player]
+            [mug.generator.samples :as samples]
+            [mug.track.gen :as gen]
+            [mug.track.params :as params]
+            [mug.track.stdlib :as std]
             [shadow.cljs.bootstrap.node :as boot]))
 
 (defn- report [message]
@@ -24,7 +24,7 @@
 (defn- evaluate [source rate values on-success on-failure]
   (reset! std/rate rate)
   (params/reset values)
-  ((eval/build {:init boot/init :load boot/load} (path/resolve js/__dirname "bootstrap"))
+  ((player/build{:init boot/init :load boot/load} (path/resolve js/__dirname "bootstrap"))
    source on-success on-failure))
 
 (defn- write-wav [out rate samples]

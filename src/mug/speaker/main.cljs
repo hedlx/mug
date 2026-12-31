@@ -1,5 +1,5 @@
-(ns mug.worklet
-  (:require [mug.domain.buffer :as buffer]
+(ns mug.speaker.main
+  (:require [mug.speaker.queue :as buffer]
             [shadow.cljs.modern :refer [defclass]]))
 
 (defn- receive [state ^js data]

@@ -1,5 +1,5 @@
 (ns mug.ui.spectrogram.paint
-  (:require [mug.domain.chunks :as chunks]
+  (:require [mug.scheduler.cache :as chunks]
             [mug.ui.spectrogram.tiles :as tiles]))
 
 (def wave-seconds 0.02)
