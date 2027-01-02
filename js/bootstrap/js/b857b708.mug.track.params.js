@@ -1,0 +1,29 @@
+goog.provide('mug.track.params');
+mug.track.params.declared = cljs.core.atom.cljs$core$IFn$_invoke$arity$1(cljs.core.PersistentVector.EMPTY);
+mug.track.params.overrides = cljs.core.atom.cljs$core$IFn$_invoke$arity$1(cljs.core.PersistentArrayMap.EMPTY);
+mug.track.params.reset = (function mug$track$params$reset(values){
+cljs.core.reset_BANG_(mug.track.params.declared,cljs.core.PersistentVector.EMPTY);
+
+return cljs.core.reset_BANG_(mug.track.params.overrides,values);
+});
+mug.track.params.infer = (function mug$track$params$infer(value,p__19747){
+var map__19754 = p__19747;
+var map__19754__$1 = cljs.core.__destructure_map(map__19754);
+var options = cljs.core.get.cljs$core$IFn$_invoke$arity$2(map__19754__$1,new cljs.core.Keyword(null,"options","options",99638489));
+if(cljs.core.truth_(options)){
+return new cljs.core.Keyword(null,"select","select",1147833503);
+} else {
+if(cljs.core.boolean_QMARK_(value)){
+return new cljs.core.Keyword(null,"toggle","toggle",1291842030);
+} else {
+return new cljs.core.Keyword(null,"slider","slider",-472668865);
+
+}
+}
+});
+mug.track.params.declare_BANG_ = (function mug$track$params$declare_BANG_(name,value,opts,span){
+var value__$1 = cljs.core.get.cljs$core$IFn$_invoke$arity$3(cljs.core.deref(mug.track.params.overrides),(""+cljs.core.str.cljs$core$IFn$_invoke$arity$1(name)),value);
+cljs.core.swap_BANG_.cljs$core$IFn$_invoke$arity$3(mug.track.params.declared,cljs.core.conj,cljs.core.merge.cljs$core$IFn$_invoke$arity$variadic(cljs.core.prim_seq.cljs$core$IFn$_invoke$arity$2([new cljs.core.PersistentArrayMap(null, 1, [new cljs.core.Keyword(null,"type","type",1174270348),mug.track.params.infer(value__$1,opts)], null),opts,new cljs.core.PersistentArrayMap(null, 3, [new cljs.core.Keyword(null,"name","name",1843675177),(""+cljs.core.str.cljs$core$IFn$_invoke$arity$1(name)),new cljs.core.Keyword(null,"value","value",305978217),value__$1,new cljs.core.Keyword(null,"span","span",1394872991),span], null)], 0)));
+
+return value__$1;
+});
